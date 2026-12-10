@@ -6,8 +6,8 @@ using LinearAlgebra: norm, normalize
 
 # the extent of the image in x and y (outer faces of the voxels)
 function image_extent(image, d)
-  lo, hi = extrema(axis(image, d))
-  h = abs(image.deltas[d]) / 2
+  lo, hi = extrema(axiscoords(image, d))
+  h = spacing(image)[d] / 2
   lo - h, hi + h
 end
 
@@ -136,7 +136,7 @@ end
 # row per image, `images` holds (title, image) pairs
 function depth_figure(images, image; zs, iy, colorrange=(0, 1), size=(250 * (length(zs) + 1), 270 * length(images)))
   fig = Figure(; size)
-  zaxis = axis(image, 3)
+  zaxis = axiscoords(image, 3)
   for (i, (title, img)) in enumerate(images), (j, z) in enumerate(zs)
     k = argmin(abs.(zaxis .- z))
     ax = Axis(fig[i, j]; aspect=DataAspect(), title=i == 1 ? "z = $z mm" : "", ylabel=j == 1 ? title : "")

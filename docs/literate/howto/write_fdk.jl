@@ -7,14 +7,14 @@
 # choices; [Filtered Back Projection](@ref) explains the filter.
 
 using CTOperators, ImagePhantoms, Sinograms, CairoMakie, LinearAlgebra, Random
-using ImageGeoms: axis
+using Tomograms: axiscoords
 using ImagePhantoms: ellipsoid_parameters
 
 # The phantom and the scan of [Reconstruct with FDK](@ref): the 3D Shepp-Logan phantom in 64 × 64 × 48
 # voxels of 1 mm, 180 views over one turn with a flat detector.
 
-image = ImageGeom(; dims=(64, 64, 48), deltas=(1.0, 1.0, 1.0))
-x_true = Float32.(phantom(axis(image, 1), axis(image, 2), axis(image, 3),
+image = GridGeometry((64, 64, 48); center=(0, 0, 0))
+x_true = Float32.(phantom(axiscoords(image, 1), axiscoords(image, 2), axiscoords(image, 3),
                           ellipsoid(ellipsoid_parameters(; fovs=(64, 64, 48))), 2))
 geometry = circular_cone_beam(; angles=range(0, 2pi, 181)[1:180], dso=200, dsd=400, nu=112, nv=64, du=2.0)
 y = JosephProjector(image, geometry) * x_true
@@ -44,10 +44,10 @@ windows = (("Hann", (1 .+ cospi.(f)) ./ 2, x_hann), ("Gaussian, width 0.5", Gaus
            ("1 - f", 1 .- f, x_linear)) #hide
 ax = Axis(fig[1, 1]; xlabel="f (fraction of the cutoff)", ylabel="w(f)") #hide
 ax2 = Axis(fig[1, 2]; xlabel="x (mm)", ylabel="value") #hide
-lines!(ax2, collect(axis(image, 1)), x_true[:, 33, 25]; color=:black, label="phantom") #hide
+lines!(ax2, collect(axiscoords(image, 1)), x_true[:, 33, 25]; color=:black, label="phantom") #hide
 for (i, (name, w, x)) in enumerate(windows) #hide
   lines!(ax, f, w; color=colors[i], label=name) #hide
-  lines!(ax2, collect(axis(image, 1)), x[:, 33, 25]; color=colors[i], label=name) #hide
+  lines!(ax2, collect(axiscoords(image, 1)), x[:, 33, 25]; color=colors[i], label=name) #hide
 end #hide
 axislegend(ax) #hide
 axislegend(ax2; position=:lt) #hide

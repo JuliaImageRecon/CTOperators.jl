@@ -5,7 +5,7 @@
 using CTOperators, WGLMakie, Bonito, CairoMakie, LinearAlgebra
 using CTOperators: cell_ray, project_point
 using ImagePhantoms
-using ImageGeoms: axis
+using Tomograms: axiscoords
 
 # The 2D fan beam of the figures (as on the distance-driven page): an n x n image of unit pixels,
 # the source at distance dso from the center, a detector of nu cells of width du at distance dsd
@@ -22,7 +22,7 @@ pixel_center(i, j, n) = (i - (n + 1) / 2, j - (n + 1) / 2)
 # in them (the forward projection of the image that is 1 in this pixel).
 function pixel_figure(theta=0.35; n=8, pixel=(6, 3))
   g = vd_fan(theta)
-  image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
+  image = GridGeometry((n, n); center=(0, 0))
   x = zeros(n, n)
   x[pixel...] = 1
   w = vec(VoxelDrivenProjector(image, g; eltype=Float64) * x)
@@ -60,7 +60,7 @@ end
 # orange shades) and the weights at these two cells.
 function pixel_scene(theta; n=8, pixel=(6, 3))
   g = vd_fan(theta)
-  image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
+  image = GridGeometry((n, n); center=(0, 0))
   x = zeros(n, n)
   x[pixel...] = 1
   w = vec(VoxelDrivenProjector(image, g; eltype=Float64) * x)
@@ -106,7 +106,7 @@ end
 # read off at the projected center), right the weights, the interpolation times the scale.
 function weights_figure(theta=0.35; n=8, pixel=(6, 3), cells=4:10)
   g = vd_fan(theta)
-  image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
+  image = GridGeometry((n, n); center=(0, 0))
   x = zeros(n, n)
   x[pixel...] = 1
   w = vec(VoxelDrivenProjector(image, g; eltype=Float64) * x)
@@ -148,8 +148,8 @@ end
 # view at angle theta, for cells of du pixels: voxel-driven and distance-driven against the chord
 # lengths of the disk at the cell centers.
 function disk_projections(du; n=64, r=20.0, theta=0.3)
-  image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
-  x = Float64.(phantom(axis(image, 1), axis(image, 2), [circle((0.0, 0.0), r, 1.0)]))
+  image = GridGeometry((n, n); center=(0, 0))
+  x = Float64.(phantom(axiscoords(image, 1), axiscoords(image, 2), [circle((0.0, 0.0), r, 1.0)]))
   nu = ceil(Int, 1.5n / du)
   g = parallel_beam(; angles=[theta], nu, nv=1, du)
   t = ((1:nu) .- (nu + 1) / 2) .* du

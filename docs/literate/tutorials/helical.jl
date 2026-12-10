@@ -7,16 +7,16 @@
 # length in mm).
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, CairoMakie
-using ImageGeoms: axis
+using Tomograms: axiscoords
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "tutorial_figures.jl")) #hide
 
 # The object: nine discs, 3 mm thick at their center and 6 mm apart, in a volume of 64³ voxels of
 # 1 mm.
 
 n = 64
-image = ImageGeom(; dims=(n, n, n), deltas=(1.0, 1.0, 1.0))
+image = GridGeometry((n, n, n); center=(0, 0, 0))
 discs = [ellipsoid((0, 0, z), (24, 24, 1.5), (0, 0, 0), 1.0) for z in -24:6:24]
-x_true = Float32.(phantom(axis(image, 1), axis(image, 2), axis(image, 3), discs, 2));
+x_true = Float32.(phantom(axiscoords(image, 1), axiscoords(image, 2), axiscoords(image, 3), discs, 2));
 
 # ## The scan
 #

@@ -5,18 +5,18 @@
 # reconstructs the slice, first by plain back projection and then iteratively.
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, CairoMakie
-using ImageGeoms: axis
+using Tomograms: axiscoords
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "tutorial_figures.jl")) #hide
 
 # ## The object
 #
-# A slice of 128 × 128 pixels of 1 mm. A 2D `ImageGeom` is a slice at `z = 0`, so the rays must run
+# A slice of 128 × 128 pixels of 1 mm. A 2D image grid is a slice at `z = 0`, so the rays must run
 # in this plane: below, a single detector row (`nv = 1`) at the height of the slice. The phantom,
 # sampled with 2 × 2 points per pixel, is the ground truth.
 
 n = 128
-image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
-x_true = Float32.(phantom(axis(image, 1), axis(image, 2), shepp_logan(SheppLoganToft(); fovs=(n, n)), 2));
+image = GridGeometry((n, n); center=(0, 0))
+x_true = Float32.(phantom(axiscoords(image, 1), axiscoords(image, 2), shepp_logan(SheppLoganToft(); fovs=(n, n)), 2));
 
 # ## The scan
 #

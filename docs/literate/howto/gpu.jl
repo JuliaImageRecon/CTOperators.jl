@@ -13,7 +13,7 @@
 #
 # ```julia
 # using CTOperators, CUDA
-# image = ImageGeom(; dims=(256, 256, 256), deltas=(1.0, 1.0, 1.0))
+# image = GridGeometry((256, 256, 256); center=(0, 0, 0))
 # geometry = circular_cone_beam(; angles=range(0, 2pi, 721)[1:720], dso=500, dsd=1000,
 #                               nu=512, nv=512, du=0.8)
 # op = JosephProjector(image, geometry; storage=CuArray)

@@ -6,13 +6,13 @@
 # and `subset`, with an OS-SART reconstruction of a 2D phantom.
 
 using CTOperators, ImagePhantoms, CairoMakie, LinearAlgebra
-using ImageGeoms: axis
+using Tomograms: axiscoords
 
 # A 2D Shepp-Logan phantom of 128² pixels and 180 parallel-beam views:
 
 n = 128
-image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
-x_true = Float32.(phantom(axis(image, 1), axis(image, 2), shepp_logan(SheppLoganToft(); fovs=(n, n)), 2))
+image = GridGeometry((n, n); center=(0, 0))
+x_true = Float32.(phantom(axiscoords(image, 1), axiscoords(image, 2), shepp_logan(SheppLoganToft(); fovs=(n, n)), 2))
 geometry = parallel_beam(; angles=range(0, pi, 181)[1:180], nu=2n, nv=1, du=0.5)
 op = JosephProjector(image, geometry)
 y = op * x_true;

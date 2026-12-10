@@ -22,7 +22,7 @@
 # fontconfig, or set LOGO_FONT to the path of Inter-Bold.otf.
 
 using CTOperators
-using ImageGeoms: ImageGeom, axis
+using Tomograms: axiscoords
 using FreeType
 using Printf
 
@@ -83,8 +83,8 @@ end
 # the phantom on a fine grid (x along the first axis, y along the second)
 function rasterize(phantom; n=1000, width=10.0)
   h = width / n
-  image = ImageGeom(; dims=(n, n), deltas=(h, h), offsets=.-phantom_center(phantom) ./ h)
-  xs, ys = axis(image, 1), axis(image, 2)
+  image = GridGeometry((n, n); spacing=(h, h), center=phantom_center(phantom))
+  xs, ys = axiscoords(image, 1), axiscoords(image, 2)
   image, [sum(e.density for e in phantom if inside(e, x, y); init=0.0) for x in xs, y in ys]
 end
 

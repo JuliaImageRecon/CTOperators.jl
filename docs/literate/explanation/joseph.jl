@@ -48,7 +48,7 @@ joseph_app(8) #hide
 # ray. Rounded to two digits, first index x (rows of the printout), second index y; compare with the
 # same ray on the page of [Siddon's Method](@ref):
 
-image = ImageGeom(; dims=(8, 8), deltas=(1.0, 1.0))
+image = GridGeometry((8, 8); center=(0, 0))
 ray = RayList([-6.0; -2.0; 0.0;;], [6.0; 3.0; 0.0;;])
 weights = reshape(adjoint(JosephProjector(image, ray; eltype=Float64)) * [1.0], 8, 8)
 round.(weights; digits=2)

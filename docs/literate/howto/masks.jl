@@ -1,23 +1,24 @@
 # # Use Masks
 #
 # A projector has two masks, both `Bool` arrays in which `true` means "used" and `false` means
-# "masked" (excluded). The **image mask** selects the voxels that are reconstructed; it is the mask
-# of the `ImageGeom`. The **ray mask** selects the rays whose data is used; it is the keyword
-# `raymask` of the projector. Masked voxels are zero in the image and in the back projection; masked
+# "masked" (excluded). The **image mask** selects the voxels that are reconstructed; it is the
+# keyword `imagemask` of the projector. The **ray mask** selects the rays whose data is used; it is
+# the keyword `raymask`. Masked voxels are zero in the image and in the back projection; masked
 # rays are zero in the data and add nothing to the back projection. The projectors skip masked rays
 # and trace rays only through the bounding box of the image mask. [Masks](@ref) explains what
 # happens inside.
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, CairoMakie
-using ImageGeoms: axis
+using Tomograms: axiscoords
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "tutorial_figures.jl")) #hide
 
 # The examples use the 2D Shepp-Logan phantom on 128 × 128 pixels and a parallel-beam scan with 180
 # views, reconstructed with 30 CGNR iterations:
 
 n = 128
-x_true = Float32.(phantom(axis(ImageGeom(; dims=(n, n)), 1), axis(ImageGeom(; dims=(n, n)), 2),
-                          shepp_logan(SheppLoganToft(); fovs=(n, n)), 2))
+image = GridGeometry((n, n); center=(0, 0))
+xs, ys = axiscoords(image, 1), axiscoords(image, 2)
+x_true = Float32.(phantom(xs, ys, shepp_logan(SheppLoganToft(); fovs=(n, n)), 2))
 geometry = parallel_beam(; angles=range(0, pi, 181)[1:180], nu=192, nv=1, du=1.0)
 
 function reconstruct(op, y)
@@ -27,26 +28,27 @@ end;
 
 # ## The circular field of view
 #
-# A rotating scanner sees the full object only within the circle that all views cover. The image
-# mask `MaskCircle()` of ImageGeoms.jl restricts the image to the circle inscribed in it (a cylinder in
-# 3D), which here lies inside the circle all views cover:
+# A rotating scanner sees the full object only within the circle that all views cover. An image
+# mask that keeps the circle inscribed in the image, one pixel inside its border (a cylinder in 3D),
+# which here lies inside the circle all views cover, is built from the voxel positions:
 
-image = ImageGeom(MaskCircle(); dims=(n, n), deltas=(1.0, 1.0))
-op = JosephProjector(image, geometry)
+circle = [x^2 + y^2 < (n / 2 - 1)^2 for x in xs, y in ys]
+op = JosephProjector(image, geometry; imagemask=circle)
 x = reconstruct(op, op * x_true);
 
 # The reconstruction is zero outside the circle. The phantom lies inside it, so the data are the same
 # as without the mask, but fewer voxels are unknown: after 30 iterations the error is 0.062 with the
 # mask and 0.075 without it.
 
-fig = images_figure([("image mask", Float32.(image.mask), (0, 1)), ("reconstruction", x)]; #hide
+fig = images_figure([("image mask", Float32.(circle), (0, 1)), ("reconstruction", x)]; #hide
                     colorrange=(0, 0.4)) #hide
 save("masks_circle.png", fig) #hide
 nothing #hide
 # ![The circular image mask and the reconstruction](masks_circle.png)
 
-# Any `Bool` array of the image size is a mask: `ImageGeom(; dims, deltas, mask)`. ImageGeoms.jl also
-# offers `MaskEllipse()` and `MaskAllButEdge()`.
+# Any `Bool` array of the image size is a mask, on any device; `image_mask(op)` returns the mask of
+# an operator. An image grid of ImageGeoms.jl (`ImageGeom`) works as well, with its mask as the
+# default image mask, when ImageGeoms.jl is loaded.
 #
 # ## Defective detector cells
 #
@@ -54,7 +56,6 @@ nothing #hide
 # zero:
 
 defective = [70, 71, 120]
-image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
 op = JosephProjector(image, geometry)
 y = op * x_true
 y[defective, :, :] .= 0;
@@ -87,14 +88,13 @@ nothing #hide
 # ## A region of interest
 #
 # If only part of the object matters, the image mask can be a box around it, here deliberately off
-# center. The rays are then only traced through this box: a centered mask of 64³ voxels in a 256³ volume, on an
-# AMD Radeon RX 7900 XT, made the projections 30 to 43 times faster in our
+# center. The rays are then only traced through this box: a centered mask of 64³ voxels in a 256³
+# volume, on an AMD Radeon RX 7900 XT, made the projections 30 to 43 times faster in our
 # [benchmarks](https://github.com/JuliaImageRecon/CTOperators.jl/blob/main/benchmark/README.md).
 
 roi = falses(n, n)
 roi[33:96, 49:112] .= true
-image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0), mask=roi)
-op = JosephProjector(image, geometry)
+op = JosephProjector(image, geometry; imagemask=roi)
 x = reconstruct(op, op * x_true);
 
 #-
@@ -113,9 +113,9 @@ nothing #hide
 #
 # * `subset(op, views)` keeps the part of the ray mask for these views; `adapt` moves both masks to
 #   the device.
-# * The masks are `Bool` arrays on the device of the operator, whatever its element type; a ray mask
-#   from any device is copied there. The ray mask takes one byte per data element, and the forward projection
-#   with an image mask allocates the masked image on every call.
+# * The masks are `Bool` arrays on the device of the operator, whatever its element type; masks from
+#   any device are copied there. The ray mask takes one byte per data element, and the forward
+#   projection with an image mask allocates the masked image on every call.
 # * `rowsums` and `colsums` include the masks, and so do the normalizations of ordered-subset methods
 #   built on them.
 # * The masks are part of the operator in every solver and in automatic differentiation.

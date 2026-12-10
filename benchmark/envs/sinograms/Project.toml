@@ -6,6 +6,7 @@ ImagePhantoms = "71a99df6-f52c-4da1-bd2a-69d6f37f3252"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 Sinograms = "02a14def-c6e6-4ab0-b2df-0ab64bc8cdd7"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
+Tomograms = "a558cd07-c343-4fc3-8cfc-66b31d775242"
 
 [sources]
 CTOperators = {path = "../../.."}

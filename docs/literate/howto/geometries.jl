@@ -10,17 +10,18 @@ include(joinpath(pkgdir(CTOperators), "docs", "utils", "geometry_figures.jl")) #
 
 # ## The image
 #
-# The image is an `ImageGeom` from
-# [ImageGeoms.jl](https://github.com/JuliaImageRecon/ImageGeoms.jl): number of voxels, voxel size
-# and an offset of the center (in voxels). Lengths are in arbitrary units, the same as those of the
-# projection geometry (mm in these examples).
+# The image grid is a `GridGeometry` from
+# [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl) (exported by CTOperators.jl):
+# number of voxels, the distance between voxel centers (`spacing`) and the position of the grid,
+# here its center. Lengths are in arbitrary units, the same as those of the projection geometry (mm
+# in these examples).
 
-image = ImageGeom(; dims=(128, 128, 96), deltas=(0.5, 0.5, 0.8), offsets=(0, 0, 0.5))
+image = GridGeometry((128, 128, 96); spacing=(0.5, 0.5, 0.8), center=(0, 0, -0.4))
 
-# A 2D `ImageGeom` is treated as one slice at `z = 0` that is 1 length unit thick, for 2D problems
+# A 2D grid is treated as one slice at `z = 0` that is 1 length unit thick, for 2D problems
 # with rays in that plane (for example a geometry with one detector row, `nv = 1`, at `z = 0`).
 
-image2d = ImageGeom(; dims=(112, 112), deltas=(1.0, 1.0));
+image2d = GridGeometry((112, 112); center=(0, 0));
 
 # ## Circular cone beam
 #

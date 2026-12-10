@@ -18,7 +18,7 @@ Private = false
 
 ## Image and ray masks
 
-The image mask comes from the `ImageGeom`, the ray mask from the keyword `raymask` of a projector
+The masks are the keywords `imagemask` and `raymask` of a projector
 (see [Use Masks](@ref) and [Masks](@ref)). These functions are not exported.
 
 ```@docs

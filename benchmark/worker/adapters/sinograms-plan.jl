@@ -3,6 +3,7 @@
 # adapters sinograms-fdk and sinograms-fdk-nodecon1.
 
 using Sinograms
+using ImageGeoms: ImageGeom   # the image grid of Sinograms.jl, from the problem's GridGeometry
 
 library_version() = string(pkgversion(Sinograms))
 method_name() = DECON1 ? "fdk" : "fdk, decon1=false"
@@ -17,6 +18,6 @@ function setup(p)
   same = typeof(g).name === typeof(p.geometry).name && datasize(g) == datasize(p.geometry) &&
          all(f -> isapprox(getfield(g, f), getfield(p.geometry, f); rtol=1e-6), (:source, :center, :u, :v))
   same || error("the Sinograms.jl geometry of $(p.name) is not the problem's geometry")
-  plan_fbp(rg, p.image; decon1=DECON1)
+  plan_fbp(rg, ImageGeom(p.image); decon1=DECON1)
 end
 reconstruct!(plan, x, y) = (x .= Sinograms.fdk(plan, y))

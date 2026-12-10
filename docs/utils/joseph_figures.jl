@@ -19,7 +19,7 @@ function joseph_samples(a, b, n)
 end
 
 function joseph_app(n; nsweep=60)
-  image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
+  image = GridGeometry((n, n); center=(0, 0))
   App() do session
     k = Bonito.Slider(1:nsweep)
     ray = map(i -> sweep_ray(i, nsweep, n), k.value)
@@ -46,7 +46,7 @@ end
 # Coverage of the pixels by the rays of one parallel-beam view, cells of 1 pixel: Siddon (top) and
 # Joseph (bottom), at 45 degrees and at 0.3 rad.
 function coverage_comparison(n)
-  image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
+  image = GridGeometry((n, n); center=(0, 0))
   fig = Figure(size=(640, 600))
   for (i, P) in enumerate((SiddonProjector, JosephProjector)), (j, angle) in enumerate((pi / 4, 0.3))
     g = parallel_beam(; angles=[angle], nu=2n, nv=1, du=1.0)

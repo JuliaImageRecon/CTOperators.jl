@@ -30,7 +30,7 @@ end
 segments(g, image) = segments(raytype(g), g, image)
 segments(::RaySegment, g, image) = RayList(g)
 function segments(::RayLine, g, image)
-  reach = sqrt(sum(abs2, image.dims .* image.deltas))
+  reach = sqrt(sum(abs2, size(image) .* spacing(image)))
   starts, ends = zeros(3, nrays(g)), zeros(3, nrays(g))
   for i in 1:nrays(g)
     a, b = ray(g, i)
@@ -46,9 +46,9 @@ function setup(p)
   zyx = [3, 2, 1]
   starts = Matrix{Float32}(r.starts[zyx, :])   # 3 × nrays column-major = C-ordered (nrays, 3)
   ends = Matrix{Float32}(r.ends[zyx, :])
-  first = [axis(p.image, d)[1] for d in 1:3]
+  first = [axiscoords(p.image, d)[1] for d in 1:3]
   PPState(np.asarray(starts).T, np.asarray(ends).T,
-          np.asarray(Float32.(first[zyx])), np.asarray(Float32.(collect(p.image.deltas)[zyx])))
+          np.asarray(Float32.(first[zyx])), np.asarray(Float32.(collect(spacing(p.image))[zyx])))
 end
 
 # the C-ordered (nz, ny, nx) view of a Julia (nx, ny, nz) array, and the flat projection data

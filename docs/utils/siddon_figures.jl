@@ -31,11 +31,11 @@ end
 # The weights of one ray (Siddon's by default): the back projection of the value 1 along it
 function ray_weights(image, a, b; projector=SiddonProjector)
   rays = RayList([a[1]; a[2]; 0.0;;], [b[1]; b[2]; 0.0;;])
-  reshape(adjoint(projector(image, rays; eltype=Float64)) * [1.0], image.dims)
+  reshape(adjoint(projector(image, rays; eltype=Float64)) * [1.0], size(image))
 end
 
 function siddon_app(n; nsweep=60)
-  image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
+  image = GridGeometry((n, n); center=(0, 0))
   App() do session
     k = Bonito.Slider(1:nsweep)
     ray = map(i -> sweep_ray(i, nsweep, n), k.value)
@@ -64,7 +64,7 @@ end
 # (summed lengths of all rays per pixel, times the cell size; ideally 1 everywhere), for cells of 1,
 # 1/2 and 1/4 pixel.
 function coverage_figure(n)
-  image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
+  image = GridGeometry((n, n); center=(0, 0))
   fig = Figure(size=(900, 330))
   for (j, du) in enumerate((1.0, 0.5, 0.25))
     g = parallel_beam(; angles=[pi / 4], nu=round(Int, 2n / du), nv=1, du)
