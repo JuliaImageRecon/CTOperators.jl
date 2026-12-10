@@ -52,7 +52,7 @@ function cell_weights(image, g, iu)
   op = DistanceDrivenProjector(image, g; eltype=Float64)
   y = zeros(datasize(op))
   y[iu, 1, 1] = 1
-  reshape(adjoint(op) * y, image.dims)
+  reshape(adjoint(op) * y, size(image))
 end
 
 # the detector cells as segments between their edges
@@ -62,7 +62,7 @@ detector_cells(g) = [p2(cell_ray(g, iu - 0.5, 1.0, 1)[2]) => p2(cell_ray(g, iu +
 # Everything the fan figure draws for view angle theta and cell iu.
 function fan_scene(theta, iu, n)
   g = fan(theta)
-  image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
+  image = GridGeometry((n, n); center=(0, 0))
   s = p2(cell_ray(g, 1.0, 1.0, 1)[1])
   el, er = p2(cell_ray(g, iu - 0.5, 1.0, 1)[2]), p2(cell_ray(g, iu + 0.5, 1.0, 1)[2])
   axis = view_axis(g)
@@ -214,7 +214,7 @@ end
 # for the cell (from the back projection), the rectangle and the four crossings.
 function footprint_figure(; layer=5, azimuth=1.2pi, elevation=0.15pi)
   g = cone()
-  image = ImageGeom(; dims=CONE_DIMS, deltas=(1.0, 1.0, 1.0))
+  image = GridGeometry(CONE_DIMS; center=(0, 0, 0))
   f = cone_footprint(g, layer)
   nx, ny, nz = CONE_DIMS
   fig = Figure(size=(1000, 520))
@@ -285,13 +285,13 @@ function cell_weights3(image, g)
   op = DistanceDrivenProjector(image, g; eltype=Float64)
   y = zeros(datasize(op))
   y[CONE_CELL..., 1] = 1
-  reshape(adjoint(op) * y, image.dims)
+  reshape(adjoint(op) * y, size(image))
 end
 
 # Coverage of the pixels by the cells of one parallel-beam view, one cell per pixel: Siddon, Joseph
 # and distance-driven (rows), at 45 degrees and at 0.3 rad (columns).
 function coverage_three(n)
-  image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
+  image = GridGeometry((n, n); center=(0, 0))
   fig = Figure(size=(640, 860))
   names = ("Siddon", "Joseph", "distance-driven")
   for (i, P) in enumerate((SiddonProjector, JosephProjector, DistanceDrivenProjector)), (j, angle) in enumerate((pi / 4, 0.3))

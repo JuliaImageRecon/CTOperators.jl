@@ -150,8 +150,8 @@ Observations:
 
 AMD Radeon RX 7900 XT, Float32, cone256 (256³ volume, 256² detector, 360 views), minimum time,
 2026-11-02, branch `nh/masks` (the GPU was also the desktop GPU in use: approximate). Image masks:
-the circular field of view (`MaskCircle`) and a box of 64³ voxels in the center; ray mask: 20 % of
-the rays masked at random.
+the circular field of view (the circle inscribed in the volume, one voxel inside its border) and a
+box of 64³ voxels in the center; ray mask: 20 % of the rays masked at random.
 
 | image mask | ray mask | Siddon forward / back | Joseph forward / back |
 |---|---|---|---|

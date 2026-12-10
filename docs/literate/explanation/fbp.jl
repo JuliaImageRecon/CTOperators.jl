@@ -17,7 +17,7 @@ using CTOperators, CairoMakie, LinearAlgebra
 # data are the forward projection with the voxel-driven method (see [Voxel-Driven Method](@ref)),
 # whose adjoint is the back projection used by FBP.
 
-image = ImageGeom(; dims=(129, 129), deltas=(1.0, 1.0))
+image = GridGeometry((129, 129); center=(0, 0))
 x_point = zeros(Float32, 129, 129)
 x_point[65, 65] = 1
 scan(n) = parallel_beam(; angles=range(0, pi, n + 1)[1:n], nu=183, nv=1, du=1.0)

@@ -33,8 +33,9 @@ projection is the exact adjoint of its forward projection.
   [KernelAbstractions.jl](https://github.com/JuliaGPU/KernelAbstractions.jl): data as `Array`,
   `CuArray` (CUDA.jl), `ROCArray` (AMDGPU.jl) or `MtlArray` (Metal.jl).
 - **Differentiable** with respect to image and projection data (ChainRulesCore rules).
-- Part of the [JuliaImageRecon](https://github.com/JuliaImageRecon) family: images are described by
-  [ImageGeoms.jl](https://github.com/JuliaImageRecon/ImageGeoms.jl), reconstructions run with
+- Part of the [JuliaImageRecon](https://github.com/JuliaImageRecon) family: image grids are
+  described by [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl), reconstructions
+  run with
   [RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl).
 
 ## Example
@@ -42,7 +43,7 @@ projection is the exact adjoint of its forward projection.
 ```julia
 using CTOperators
 
-image = ImageGeom(; dims=(128, 128, 128), deltas=(1.0, 1.0, 1.0))
+image = GridGeometry((128, 128, 128); center=(0, 0, 0))
 geometry = helical_cone_beam(; angles=range(0, 4pi, 360), pitch=64, z0=-64, dso=256,
                              dsd=512, nu=256, nv=128, du=1.0, dv=1.0)
 op = SiddonProjector(image, geometry)        # Float32 on the CPU

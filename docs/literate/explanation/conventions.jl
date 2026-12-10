@@ -18,17 +18,20 @@ include(joinpath(pkgdir(CTOperators), "docs", "utils", "convention_figures.jl"))
 #
 # ## The image
 #
-# The image is described by an `ImageGeom` of ImageGeoms.jl: `dims` voxels of size `deltas`,
-# centered at the origin unless shifted by `offsets` (in voxels). Voxel `i` (counted from 1) has its
-# center at
+# The image grid is a `GridGeometry` of Tomograms.jl: a number of voxels per axis (`size`), the
+# distance between voxel centers (`spacing`), and the position of the first voxel (`origin`) or of
+# the center of the grid (`center`). Voxel `i` (counted from 1) has its center at
 #
 # ```math
-# x_i = \left((i - 1) - \frac{n - 1}{2} - \text{offset}\right) \Delta
+# x_i = o + (i - 1) \, \Delta
 # ```
 #
-# per dimension; the voxel extends half a voxel to each side. Image arrays are ordered `(x, y, z)`,
-# `x` fastest. A 2D `ImageGeom` is one slice at `z = 0` of thickness 1 (length unit); its rays must
-# lie in that plane, for example those of a geometry with one detector row (`nv = 1`).
+# per dimension, with the origin ``o`` and the spacing ``\Delta``; the voxel extends half a voxel to
+# each side. `GridGeometry((n, n, n); center=(0, 0, 0))` centers the grid at the origin. The axes of
+# the grid are the axes `x`, `y`, `z`, each possibly flipped (a direction with columns ``\pm e_d``;
+# then ``x_i = o - (i - 1) \, \Delta``); rotated grids are not supported. Image arrays are ordered
+# `(x, y, z)`, `x` fastest. A 2D grid is one slice at `z = 0` of thickness 1 (length unit); its rays
+# must lie in that plane, for example those of a geometry with one detector row (`nv = 1`).
 #
 # ## Cone beam and its trajectories
 #
@@ -62,9 +65,9 @@ nothing #hide
 # ``γ_i = (i - (n_u + 1)/2 - \text{offset}_u)\, d_u / d_\text{sd}``, and ``γ`` counts in the
 # direction of `u`.
 #
-# Detector offsets `offset_u`, `offset_v` are given in cells. As the offsets of ImageGeoms, they are
-# subtracted: the cell positions along `u` are `((0:nu-1) .- (nu - 1)/2 .- offset_u) .* du`, so a
-# positive `offset_u` moves the detector by `offset_u` cells towards `−u`.
+# Detector offsets `offset_u`, `offset_v` are given in cells. They are subtracted: the cell
+# positions along `u` are `((0:nu-1) .- (nu - 1)/2 .- offset_u) .* du`, so a positive `offset_u`
+# moves the detector by `offset_u` cells towards `−u`.
 #
 # ## Parallel beam
 #

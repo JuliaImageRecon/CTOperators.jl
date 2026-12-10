@@ -4,7 +4,7 @@
 using CairoMakie
 
 # a 2D image of unit pixels and a parallel-beam scan with cells of width du (in pixels) that covers it
-comparison_image(n) = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
+comparison_image(n) = GridGeometry((n, n); center=(0, 0))
 comparison_scan(n, du, angles) = parallel_beam(; angles, nu=ceil(Int, 1.5n / du), nv=1, du)
 
 # the variation of an image inside the circle of radius r around its center, in percent

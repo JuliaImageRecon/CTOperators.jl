@@ -13,7 +13,7 @@ the back projection `adjoint(op) * y` is its adjoint.
 
 ```julia
 using CTOperators
-image = ImageGeom(; dims=(128, 128, 128), deltas=(1.0, 1.0, 1.0))
+image = GridGeometry((128, 128, 128); center=(0, 0, 0))
 geometry = helical_cone_beam(; angles=range(0, 4pi, 360), pitch=64, z0=-64, dso=256, dsd=512,
                              nu=256, nv=128, du=1.0, dv=1.0)
 op = JosephProjector(image, geometry)        # Float32 on the CPU
@@ -75,8 +75,10 @@ y = op * rand(Float32, 128, 128, 128)        # projections, size (256, 128, 360)
 
 ## Related packages
 
-- [ImageGeoms.jl](https://github.com/JuliaImageRecon/ImageGeoms.jl) describes the voxel grid of the
-  image; CTOperators.jl takes its `ImageGeom` and re-exports it.
+- [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl) describes the voxel grid of the
+  image (`GridGeometry`, exported by CTOperators.jl) and images on it.
+- [ImageGeoms.jl](https://github.com/JuliaImageRecon/ImageGeoms.jl) describes voxel grids as well;
+  with it loaded, the projectors also take its `ImageGeom`.
 - [ImagePhantoms.jl](https://github.com/JuliaImageRecon/ImagePhantoms.jl) provides phantoms and
   their analytic projections; the examples and tests use them.
 - [Sinograms.jl](https://github.com/JuliaImageRecon/Sinograms.jl) describes CT geometries and

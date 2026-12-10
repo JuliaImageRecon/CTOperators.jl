@@ -70,7 +70,7 @@ end
 @testitem "Sinograms: projectors take the geometry" tags = [:sinograms] begin
   using Sinograms
   rg = CtFanArc(; ns=20, nt=8, na=10, dsd=120, dod=40)
-  image = ImageGeom(; dims=(16, 16, 8))
+  image = GridGeometry((16, 16, 8); center=(0, 0, 0))
   x = rand(16, 16, 8)
   for P in (SiddonProjector, JosephProjector, DistanceDrivenProjector, VoxelDrivenProjector)
     op = P(image, rg; eltype=Float64)

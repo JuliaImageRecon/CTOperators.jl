@@ -27,7 +27,7 @@ end
   @test LaunchConfig(; layout=(4, 8)).layout === (4, 8) && LaunchConfig(; layout=()).layout === ()
   @test_throws ArgumentError LaunchConfig(; workgroupsize=0)
   @test_throws ArgumentError LaunchConfig(; layout=(8, 0))
-  image = ImageGeom(; dims=(8, 7, 6))
+  image = GridGeometry((8, 7, 6); center=(0, 0, 0))
   g = parallel_beam(; angles=range(0, pi, 3), nu=13, nv=9, du=1.0)
   rays = RayList(rand(3, 5), rand(3, 5))
   cpu = KA.CPU()
@@ -51,7 +51,7 @@ end
 # projection only up to rounding (atomic additions in another order)
 @testitem "launch: results independent of the configuration" tags = [:operators] setup = [Projections] begin
   using Adapt
-  image = ImageGeom(; dims=(8, 7, 6), deltas=(1.0, 1.25, 0.8))
+  image = GridGeometry((8, 7, 6); spacing=(1.0, 1.25, 0.8), center=(0, 0, 0))
   g = helical_cone_beam(; angles=range(0, 3pi, 5), pitch=4, dso=30, dsd=60, nu=13, nv=9, du=1.17, dv=0.93)
   rays = RayList(g)
   x, y = rand(8, 7, 6), rand(13, 9, 5)
@@ -86,7 +86,7 @@ end
   using CTOperators: KA, launch_layout, launch_workgroupsize, voxels_per_thread
   # workgroup size and layout of a launch
   settings(op, launch, g, b) = (l = launch_layout(op, launch, g, b); (launch_workgroupsize(op, launch, l, b), l))
-  image = ImageGeom(; dims=(8, 7, 6))
+  image = GridGeometry((8, 7, 6); center=(0, 0, 0))
   g = circular_cone_beam(; angles=range(0, 2pi, 5)[1:4], dso=30, dsd=60, nu=13, nv=9, du=1.0)
   tiles, runs = LaunchConfig(; layout=(4, 2)), LaunchConfig(; layout=(3,))
   for P in (SiddonProjector, JosephProjector, DistanceDrivenProjector)
@@ -109,7 +109,7 @@ end
 # the projector runs, forward and back.
 @testitem "launch: too large workgroups fail" tags = [:operators] begin
   using CTOperators: KA
-  image = ImageGeom(; dims=(8, 7, 6))
+  image = GridGeometry((8, 7, 6); center=(0, 0, 0))
   g = circular_cone_beam(; angles=range(0, 2pi, 5)[1:4], dso=30, dsd=60, nu=13, nv=9, du=1.0)
   launch = LaunchConfig(; workgroupsize=KA.KernelInterface.max_work_group_size(KA.CPU()) + 1)
   x, y = rand(8, 7, 6), rand(13, 9, 4)

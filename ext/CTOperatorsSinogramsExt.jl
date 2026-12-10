@@ -6,7 +6,7 @@
 # - CtPar (3D parallel beam) -> ParallelBeam
 # - SinoFanFlat, SinoFanArc, SinoPar (2D) -> the same with one detector row of height 1 at z = 0
 #
-# Lengths lose their units (Unitful): they must be in the units of the image geometry. Angles are
+# Lengths lose their units (Unitful): they must be in the units of the image grid. Angles are
 # converted to radians by Sinograms' to_radians (degrees unless they carry units).
 module CTOperatorsSinogramsExt
 
@@ -78,9 +78,10 @@ CTOperators.ArcConeBeam(rg::Union{CtFanArc,SinoFanArc}) = projection_geometry(rg
 CTOperators.ParallelBeam(rg::Union{CtPar,SinoPar}) = projection_geometry(rg)
 
 # Sinograms' `fdk` for the FDK of this package: methods only for an `FDK` plan or a geometry of this
-# package (Sinograms' own geometries keep Sinograms' method).
+# package (Sinograms' own geometries keep Sinograms' method). The image is a GridGeometry, or an
+# ImageGeom through the ImageGeoms extension.
 Sinograms.fdk(plan::CTOperators.FDK, proj::AbstractArray) = plan * proj
-Sinograms.fdk(image::CTOperators.ImageGeom, geometry::CTOperators.AbstractProjectionGeometry, proj::AbstractArray; kwargs...) =
+Sinograms.fdk(image, geometry::CTOperators.AbstractProjectionGeometry, proj::AbstractArray; kwargs...) =
   CTOperators.fdk(image, geometry, proj; kwargs...)
 
 end

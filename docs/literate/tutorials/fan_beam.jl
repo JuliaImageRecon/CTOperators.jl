@@ -5,14 +5,14 @@
 # has to turn: a full turn, a short scan of half a turn plus the fan angle, or only half a turn.
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, CairoMakie
-using ImageGeoms: axis
+using Tomograms: axiscoords
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "tutorial_figures.jl")) #hide
 
 # The slice: the Shepp-Logan phantom on 128 × 128 pixels of 1 mm.
 
 n = 128
-image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
-x_true = Float32.(phantom(axis(image, 1), axis(image, 2), shepp_logan(SheppLoganToft(); fovs=(n, n)), 2));
+image = GridGeometry((n, n); center=(0, 0))
+x_true = Float32.(phantom(axiscoords(image, 1), axiscoords(image, 2), shepp_logan(SheppLoganToft(); fovs=(n, n)), 2));
 
 # ## The scan
 #

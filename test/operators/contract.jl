@@ -12,9 +12,10 @@
   # such a plane the line integral of a voxel image is ambiguous, and different precisions may
   # take the voxels of either side.
   function contract_problems()
-    image3 = ImageGeom(; dims=(9, 8, 7), deltas=(1.0, 1.25, 0.8), offsets=(0.37, 0.11, -0.23))
-    image2 = ImageGeom(; dims=(10, 9), deltas=(1.0, 1.0), offsets=(0.29, -0.13))
-    flipped = ImageGeom(; dims=(9, 8, 7), deltas=(-1.0, 1.25, -0.8), offsets=(0.37, 0.11, -0.23))
+    image3 = GridGeometry((9, 8, 7); spacing=(1.0, 1.25, 0.8), center=(-0.37, -0.1375, 0.184))
+    image2 = GridGeometry((10, 9); center=(-0.29, 0.13))
+    flipped = GridGeometry((9, 8, 7); spacing=(1.0, 1.25, 0.8), center=(0.37, -0.1375, -0.184),
+                           direction=[-1 0 0; 0 1 0; 0 0 -1])
     helix = helical_cone_beam(; angles=range(0, 3pi, 7), pitch=4, dso=30, dsd=60, nu=13, nv=9, du=1.17, dv=0.93)
     arc = helical_cone_beam(; angles=range(0, 3pi, 7), pitch=4, dso=30, dsd=60, nu=13, nv=9, du=1.17, dv=0.93,
                             offset_u=0.13, detector=:arc)

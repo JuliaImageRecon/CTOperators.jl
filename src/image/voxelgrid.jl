@@ -1,23 +1,24 @@
 """
-    VoxelGrid{T}(ig::ImageGeom)
-    VoxelGrid{T,I}(ig::ImageGeom)
+    VoxelGrid{T}(image::GridGeometry, mask=nothing)
+    VoxelGrid{T,I}(image::GridGeometry, mask=nothing)
 
-The voxel grid of an `ImageGeom` in the form the kernels use: three dimensions (a 2D `ImageGeom`
-becomes a volume with `nz = 1` and voxel size 1 along `z`, centered at `z = 0`), element type `T`,
-no units. `first` is the world coordinate of the center of voxel `(1, 1, 1)`; voxel
-`(i, j, k)` has its center at `first + ((i, j, k) .- 1) .* deltas`. Negative `deltas` (flipped
-axes, allowed by ImageGeoms) are kept.
+The voxel grid of an image grid in the form the kernels use: three dimensions (a 2D grid becomes a
+volume with `nz = 1` and voxel size 1 along `z`, centered at `z = 0`), element type `T`. `first` is
+the world coordinate of the center of voxel `(1, 1, 1)`; voxel `(i, j, k)` has its center at
+`first + ((i, j, k) .- 1) .* deltas`. The index axes of `image` must run along the axes of its
+space, each in either direction; an axis that runs against its axis of the space (a direction
+column `-e_d`) gives a negative entry of `deltas`.
 
-`lo` and `hi` are the corners of the bounding box of the mask of the `ImageGeom` (the smallest box
-containing its voxels), in voxel coordinates (see [`to_index`](@ref CTOperators.to_index)):
-`[1/2, n + 1/2]` per dimension without a mask. Projectors clip their rays to this box (Joseph widens
-it by half a voxel across the ray, for the interpolation), so that they do not traverse voxels that
-the mask sets to zero.
+`lo` and `hi` are the corners of the bounding box of `mask` (the smallest box containing its `true`
+voxels), in voxel coordinates (see [`to_index`](@ref CTOperators.to_index)): `[1/2, n + 1/2]` per
+dimension without a mask. Projectors clip their rays to this box (Joseph widens it by half a voxel
+across the ray, for the interpolation), so that they do not traverse voxels that the mask sets to
+zero.
 
 `I` is the integer type of the voxel indices in the kernels: `Int32` if the indices fit, `Int64` for
 larger images (see [`index_type`](@ref CTOperators.index_type)).
 
-Units of the `ImageGeom` are stripped; they must be the units of the projection geometry.
+Lengths are those of `image`, in the unit of the projection geometry.
 """
 struct VoxelGrid{T,I<:Integer}
   dims::NTuple{3,I}
@@ -45,17 +46,44 @@ function VoxelGrid{T}(dims::NTuple{3,Integer}, deltas::SVector{3,T}, first::SVec
   VoxelGrid{T}(dims, deltas, first, SVector(half, half, half), SVector(map(n -> T(n) + half, dims)))
 end
 
-VoxelGrid{T}(ig::ImageGeom) where {T<:AbstractFloat} = VoxelGrid{T,index_type(grid_dims(ig))}(ig)
+VoxelGrid{T}(image::GridGeometry, mask=nothing) where {T<:AbstractFloat} =
+  VoxelGrid{T,index_type(grid_dims(image))}(image, mask)
 
-grid_dims(ig::ImageGeom{D}) where {D} = ntuple(d -> d <= D ? ig.dims[d] : 1, 3)
+grid_dims(image::GridGeometry) = ntuple(d -> d <= ndims(image) ? size(image, d) : 1, 3)
 
-function VoxelGrid{T,I}(ig::ImageGeom{D}) where {T<:AbstractFloat,I,D}
-  D in (2, 3) || throw(ArgumentError("only 2D and 3D image geometries are supported, got $(D)D"))
-  dims = grid_dims(ig)
-  deltas = SVector(ntuple(d -> d <= D ? T(strip_unit(ig.deltas[d])) : one(T), 3))
-  first = SVector(ntuple(d -> d <= D ? T(strip_unit(axis(ig, d)[1])) : zero(T), 3))
-  lo, hi = mask_box(ig.mask, T)
-  VoxelGrid{T,I}(dims, deltas, first, lo, hi)
+function VoxelGrid{T,I}(image::GridGeometry{N,W}, mask=nothing) where {T<:AbstractFloat,I,N,W}
+  check_image_grid(image)
+  D = Tomograms.direction(image)
+  deltas = SVector(ntuple(d -> d <= N ? T(spacing(image)[d] * D[d, d]) : one(T), 3))
+  first = SVector(ntuple(d -> d <= N ? T(Tomograms.origin(image)[d]) : zero(T), 3))
+  lo, hi = isnothing(mask) ? (SVector{3,T}(1, 1, 1) .- T(1 // 2), SVector{3,T}(grid_dims(image)) .+ T(1 // 2)) :
+                             mask_box(Array{Bool}(Array(mask)), T)
+  VoxelGrid{T,I}(grid_dims(image), deltas, first, lo, hi)
+end
+
+"""
+    check_image_grid(image::GridGeometry)
+
+Throws an `ArgumentError` unless `image` is a grid the projectors take: 2D or 3D, a full grid of its
+space (not a slice of a volume), with index axes along the axes of the space (direction columns
+`±e_d`), and a positive spacing along every index axis. The projectors do not use the voxel size;
+along an axis with one voxel, where the spacing alone sets the extent they use, it must equal the
+spacing.
+"""
+function check_image_grid(image::GridGeometry{N,W}) where {N,W}
+  N in (2, 3) || throw(ArgumentError("only 2D and 3D image grids are supported, got $(N)D"))
+  W == N || throw(ArgumentError("the image grid must be a full grid of its space, got a $(N)D grid in a $(W)D space"))
+  D = Tomograms.direction(image)
+  all(i -> all(j -> i == j ? abs(D[i, j]) == 1 : D[i, j] == 0, 1:N), 1:N) ||
+    throw(ArgumentError("the index axes of the image grid must run along the axes of its space (direction columns " *
+                        "±e_d); resample a rotated image onto such a grid"))
+  all(>(0), spacing(image)) ||
+    throw(ArgumentError("the projectors need a positive spacing along every index axis of the image grid, got " *
+                        "$(Tuple(spacing(image)))"))
+  all(d -> voxelsize(image)[d] == spacing(image)[d], findall(==(1), size(image))) ||
+    throw(ArgumentError("along an axis with one voxel the projectors need a voxel size equal to the spacing, got " *
+                        "spacing $(Tuple(spacing(image))) and voxel size $(Tuple(voxelsize(image)))"))
+  nothing
 end
 
 # The box around the true voxels of a mask, in voxel coordinates (3D; a 2D mask covers z in
@@ -73,8 +101,6 @@ function mask_box(mask::AbstractArray{Bool,D}, ::Type{T}) where {D,T}
   SVector{3,T}(lo), SVector{3,T}(hi)
 end
 
-# a length without its unit (Unitful quantities), plain numbers unchanged
-strip_unit(x) = x / oneunit(x)
 
 Base.size(g::VoxelGrid) = Int.(g.dims)
 Base.eltype(::VoxelGrid{T}) where {T} = T

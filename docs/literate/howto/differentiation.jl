@@ -13,11 +13,11 @@
 # Derivatives with respect to the geometry (positions of source and detector) are not provided.
 
 using CTOperators, ImagePhantoms, Zygote, CairoMakie, LinearAlgebra, Random
-using ImageGeoms: axis
+using Tomograms: axiscoords
 
 n = 64
-image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
-x_true = Float32.(phantom(axis(image, 1), axis(image, 2), shepp_logan(SheppLoganToft(); fovs=(n, n)), 2))
+image = GridGeometry((n, n); center=(0, 0))
+x_true = Float32.(phantom(axiscoords(image, 1), axiscoords(image, 2), shepp_logan(SheppLoganToft(); fovs=(n, n)), 2))
 op = JosephProjector(image, parallel_beam(; angles=range(0, pi, 31)[1:30], nu=2n, nv=1, du=0.5))
 Random.seed!(1)
 y = op * x_true

@@ -4,7 +4,7 @@
 # KernelAbstractions to 0.9 and is therefore no test dependency.
 @testitem "LinearOperators: storage type" tags = [:operators, :gpu] setup = [Backends] begin
   using LinearOperators
-  image = ImageGeom(; dims=(6, 5, 4))
+  image = GridGeometry((6, 5, 4); center=(0, 0, 0))
   g = circular_cone_beam(; angles=range(0, 2pi, 6)[1:5], dso=15, dsd=30, nu=7, nv=5, du=1.2)
   for P in (SiddonProjector, JosephProjector, DistanceDrivenProjector, VoxelDrivenProjector), arrayType in arrayTypes, T in floatTypes
     op = P(image, g; eltype=T, storage=arrayType)

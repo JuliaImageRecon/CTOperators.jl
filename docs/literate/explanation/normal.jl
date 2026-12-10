@@ -35,12 +35,12 @@ using CTOperators, LinearOperatorCollection, LinearAlgebra
 # It covers several rays per cell ([`MultiRay`](@ref): all rays of a cell are summed, then traced
 # back) and the masks, and takes the weights as a vector or as a `WeightingOp`:
 
-image = ImageGeom(; dims=(32, 32, 16))
+image = GridGeometry((32, 32, 16); center=(0, 0, 0))
 geometry = circular_cone_beam(; angles=range(0, 2pi, 61)[1:60], dso=80, dsd=160, nu=48, nv=24, du=1.5)
 op = JosephProjector(image, geometry)
 w = rand(Float32, nrays(geometry))
 N = normalOperator(op, w)
-x = rand(Float32, prod(image.dims))
+x = rand(Float32, prod(size(image)))
 norm(N * x - vec(adjoint(op) * (w .* vec(op * x)))) / norm(N * x)
 
 # The result equals forward, weight and back up to rounding: the atomic additions on a GPU run in no

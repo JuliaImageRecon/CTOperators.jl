@@ -16,14 +16,14 @@ struct RKState
 end
 
 function setup(p)
-  n = p.image.dims[1]
+  n = size(p.image, 1)
   angles = Float32.(range(0, pi, nviews(p.geometry) + 1)[1:nviews(p.geometry)])
   RKState(ROCArray(angles), RadonParallelCircle(n, -(n - 1) ÷ 2:(n - 1) ÷ 2))
 end
 
 device_array(::RKState, a) = ROCArray(a)
 synchronize(::RKState) = AMDGPU.synchronize()
-datashape(s, p) = (length(s.geometry.in_height), length(s.angles), p.image.dims[3])
+datashape(s, p) = (length(s.geometry.in_height), length(s.angles), size(p.image, 3))
 
 # RadonKA allocates its results; the copy into the preallocated output is part of its cost here.
 forward!(s, y, x) = copyto!(y, RadonKA.radon(x, s.angles; geometry=s.geometry))

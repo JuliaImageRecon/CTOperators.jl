@@ -7,7 +7,7 @@
 # and [Comparing Projectors](@ref) when it matters.
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, CairoMakie
-using ImageGeoms: axis
+using Tomograms: axiscoords
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "tutorial_figures.jl")) #hide
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "multiray_figures.jl")) #hide
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "comparison_figures.jl")) #hide
@@ -20,15 +20,15 @@ include(joinpath(pkgdir(CTOperators), "docs", "utils", "comparison_figures.jl"))
 # size divided by the magnification `dsd / dso`.
 
 n = 128
-image = ImageGeom(; dims=(n, n), deltas=(1.0, 1.0))
-x_true = Float32.(phantom(axis(image, 1), axis(image, 2), shepp_logan(SheppLoganToft(); fovs=(n, n)), 2))
+image = GridGeometry((n, n); center=(0, 0))
+x_true = Float32.(phantom(axiscoords(image, 1), axiscoords(image, 2), shepp_logan(SheppLoganToft(); fovs=(n, n)), 2))
 geometry = parallel_beam(; angles=range(0, pi, 181)[1:180], nu=96, nv=1, du=2.0);
 
 # The data average the line integrals over the width of each cell. They are simulated on a 4 times
 # finer image with 16 rays per cell, so that they do not come from any of the models compared below:
 
-fine = ImageGeom(; dims=(4n, 4n), deltas=(0.25, 0.25))
-x_fine = Float32.(phantom(axis(fine, 1), axis(fine, 2), shepp_logan(SheppLoganToft(); fovs=(n, n)), 2))
+fine = GridGeometry((4n, 4n); spacing=(0.25, 0.25), center=(0, 0))
+x_fine = Float32.(phantom(axiscoords(fine, 1), axiscoords(fine, 2), shepp_logan(SheppLoganToft(); fovs=(n, n)), 2))
 y = JosephProjector(fine, MultiRay(geometry, RegularPoints(16, 1))) * x_fine;
 
 # The reconstructions use 40 iterations of CGNR (conjugate gradients on the normal equations):

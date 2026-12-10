@@ -6,11 +6,11 @@ using Adapt
 using KernelAbstractions
 using Atomix
 import FFTL
-using ImageGeoms: ImageGeom, axis, MaskCircle, MaskEllipse, MaskAllButEdge
+using Tomograms: Tomograms, GridGeometry, spacing, voxelsize
 const KA = KernelAbstractions
 
 export AbstractCTOperator
-export ImageGeom, MaskCircle, MaskEllipse, MaskAllButEdge
+export GridGeometry
 export AbstractProjectionGeometry, AbstractDetectorGeometry, RaySegment, RayLine
 export RayList, ConeBeam, ArcConeBeam, ParallelBeam
 export MultiRay, AbstractPoints, RegularPoints, JitteredPoints, RandomPoints, GaussianPoints, Points
@@ -19,7 +19,7 @@ export circular_cone_beam, helical_cone_beam, parallel_beam
 export datasize, nrays, ray, raytype, nviews, detectorsize, subset, projection_geometry
 export AbstractProjector, AdjointCTOperator, SiddonProjector, JosephProjector, DistanceDrivenProjector, VoxelDrivenProjector, LaunchConfig
 export AbstractVoxelScale, LineIntegralScale, UnitScale
-export geometry, image_geometry, imagesize, rowsums, colsums
+export image_geometry, imagesize, rowsums, colsums
 export FDK, AbstractRedundancy, FullScan, ParkerWeights, ArrayRedundancy
 
 # not exported, but part of the interface: for projectors, geometries and strategies of other packages

@@ -116,7 +116,7 @@ end
 # detector has nu × nv cells of size du × dv, drawn as a checkerboard, along u and v
 function step_cone_figure(; nu=8, nv=6, du=20.0, dv=20.0, dso=128.0, dsd=256.0, beta=0.0)
   g = circular_cone_beam(; angles=[beta], dso, dsd, nu, nv, du, dv)
-  image = ImageGeom(; dims=(64, 64, 64), deltas=(1.0, 1.0, 1.0))
+  image = GridGeometry((64, 64, 64); center=(0, 0, 0))
   s = Point3f(g.source[:, 1])
   c, u, v = g.center[:, 1], g.u[:, 1], g.v[:, 1]
   corner(a, b) = Point3f(c + (a - nu / 2) * u + (b - nv / 2) * v)   # a in 0:nu, b in 0:nv

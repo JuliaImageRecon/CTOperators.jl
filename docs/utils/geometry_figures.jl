@@ -2,12 +2,11 @@
 # CairoMakie.
 
 include(joinpath(@__DIR__, "scan_drawing.jl"))
-using ImageGeoms: axis
+using Tomograms: axiscoords, spacing
 
-# the edges of the box covered by the voxels of an ImageGeom (2D: thickness 1 at z = 0)
+# the edges of the box covered by the voxels of an image grid (2D: thickness 1 at z = 0)
 function draw_volume!(ax, image; color=:gray40)
-  ext = [extrema(axis(image, d)) .+ (-abs(image.deltas[d]) / 2, abs(image.deltas[d]) / 2)
-         for d in 1:length(image.dims)]
+  ext = [extrema(axiscoords(image, d)) .+ (-spacing(image)[d] / 2, spacing(image)[d] / 2) for d in 1:ndims(image)]
   length(ext) == 2 && push!(ext, (-0.5, 0.5))
   corners = [Point3f(a, b, c) for a in ext[1], b in ext[2], c in ext[3]]
   edges = [corners[i] => corners[j] for i in eachindex(corners), j in eachindex(corners)
@@ -75,7 +74,7 @@ function raylist_figure(rl::RayList, image; every=7)
                 color=(:orange, 0.25))
   ends = unique([Point2f(rl.starts[1:2, i]) for i in axes(rl.starts, 2)])
   scatter!(ax, ends; color=:steelblue, markersize=6)
-  ext = [extrema(axis(image, d)) .+ (-abs(image.deltas[d]) / 2, abs(image.deltas[d]) / 2) for d in 1:2]
+  ext = [extrema(axiscoords(image, d)) .+ (-spacing(image)[d] / 2, spacing(image)[d] / 2) for d in 1:2]
   poly!(ax, Rect2f(ext[1][1], ext[2][1], ext[1][2] - ext[1][1], ext[2][2] - ext[2][1]);
         color=(:gray, 0.3), strokecolor=:gray40, strokewidth=1)
   fig

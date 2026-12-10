@@ -10,7 +10,7 @@ include(joinpath(pkgdir(CTOperators), "docs", "utils", "mask_figures.jl")) #hide
 # ## What a mask means
 #
 # A mask is a `Bool` array: `true` means "used", `false` means "masked" (excluded).
-# The image mask (the mask of the `ImageGeom`) and the ray mask (the keyword `raymask`) are diagonal
+# The image mask (the keyword `imagemask`) and the ray mask (the keyword `raymask`) are diagonal
 # matrices with 0 and 1 on the diagonal, ``M_\text{image}`` and ``M_\text{rays}``. A projector ``A``
 # with masks computes
 #
@@ -50,7 +50,8 @@ nothing #hide
 # For a small region of interest this saves most of the work: a centered mask of 64³ voxels in a 256³
 # volume, on the same GPU, made the projections 30 to 43 times faster in our
 # [benchmarks](https://github.com/JuliaImageRecon/CTOperators.jl/blob/main/benchmark/README.md). The
-# circular field of view (`MaskCircle`) fills its bounding box, the whole square, and gains nothing.
+# circular field of view (the circle inscribed in the image) fills its bounding box, the whole
+# square, and gains nothing.
 #
 # Inside the box, masked voxels are still visited, as by the top ray in the figure, which crosses a
 # corner of the box outside the ellipse: the forward projection reads the image multiplied by the
@@ -63,9 +64,9 @@ nothing #hide
 # outside this package (see [Write a Projector](@ref)):
 #
 # * `CTOperators.image_mask(op)` and `CTOperators.ray_mask(op)` return the masks of `op` on its
-#   device, or `nothing`. A subtype of `AbstractProjector` from another package has the mask of its
-#   `ImageGeom` and no ray mask (there is no way to give it one from outside); other operators have
-#   no masks.
+#   device, or `nothing`. They come from `CTOperators.projector_masks(op)`, a
+#   `CTOperators.ProjectorMasks`; an operator of another package that takes masks stores one and
+#   defines this method, other operators have no masks.
 # * `CTOperators.handles_raymask(op)` states whether `op` applies its ray mask itself, as the
 #   projectors of this package do in their kernels. If it does not, the generic layer multiplies the
 #   data by the ray mask.

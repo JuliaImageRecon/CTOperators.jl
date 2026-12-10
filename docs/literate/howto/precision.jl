@@ -15,12 +15,12 @@
 # the others cost on a small example.
 
 using CTOperators, BFloat16s, ImagePhantoms, LinearAlgebra
-using ImageGeoms: axis
+using Tomograms: axiscoords
 
 n = 32
-image = ImageGeom(; dims=(n, n, n), deltas=(1.0, 1.0, 1.0))
+image = GridGeometry((n, n, n); center=(0, 0, 0))
 geometry = circular_cone_beam(; angles=range(0, 2pi, 91)[1:90], dso=2n, dsd=4n, nu=48, nv=n, du=2.0)
-x = 0.02 .* Float32.(phantom(axis(image, 1), axis(image, 2), axis(image, 3),
+x = 0.02 .* Float32.(phantom(axiscoords(image, 1), axiscoords(image, 2), axiscoords(image, 3),
                              [ellipsoid((0, 0, 0), (0.4n, 0.35n, 0.3n), (0, 0, 0), 1.0)]));
 
 # ## Float32 arithmetic with Float16 storage
@@ -68,7 +68,7 @@ for S in (Float16, BFloat16)
                back=reldiff(adjoint(op) * S.(y), b64)))
 end
 for S in (Float16, BFloat16)
-  bs = zeros(S, image.dims)
+  bs = zeros(S, size(image))
   mul!(bs, adjoint(op), Float32.(y))
   push!(rows, (setting="Float32 operator, back projection into a $S image", forward=missing,
                back=reldiff(bs, b64)))

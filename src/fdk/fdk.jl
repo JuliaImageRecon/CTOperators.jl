@@ -32,8 +32,8 @@ subset(s::FDKScale, views) = FDKScale(s.weights[views])
   T(s.weights[k]) * hit.magnification * hit.magnification
 
 """
-    FDK(image::ImageGeom, geometry; redundancy=FullScan(), window=:hann, cutoff=1, eltype=Float32, storage=Array,
-        launch=nothing)
+    FDK(image::GridGeometry, geometry; imagemask=nothing, redundancy=FullScan(), window=:hann, cutoff=1,
+        eltype=Float32, storage=Array, launch=nothing)
 
 Reconstruction with the method of Feldkamp, Davis & Kress (1984) for a circular cone-beam scan
 ([`ConeBeam`](@ref) or [`ArcConeBeam`](@ref) with the source on a circle about the rotation axis),
@@ -70,15 +70,15 @@ Keywords:
   array type that selects the device, the launch of the back projection: a [`LaunchConfig`](@ref)
   with the layout of the [`VoxelDrivenProjector`](@ref), `()` or `(R,)`).
 
-The image mask of `image` selects the voxels that are reconstructed. An image with one voxel along
-`z` (2D, or 3D with `nz = 1`) needs a detector with one row. A plan owns its buffers: it must not
+The image mask `imagemask` (as for the projectors) selects the voxels that are reconstructed. An image with one
+voxel along `z` (2D, or 3D with `nz = 1`) needs a detector with one row. A plan owns its buffers: it must not
 run on several tasks at the same time. `adapt(storage, plan)` (Adapt.jl) moves a plan to another
 device, with new buffers and FFT plans.
 
 # Example
 
 ```julia
-image = ImageGeom(; dims=(128, 128, 64), deltas=(1, 1, 1))
+image = GridGeometry((128, 128, 64); center=(0, 0, 0))   # Tomograms.jl
 geometry = circular_cone_beam(; angles=range(0, 2pi, 361)[1:360], dso=500, dsd=1000,
                               nu=256, nv=128, du=1, dv=1)
 plan = FDK(image, geometry)
@@ -105,13 +105,13 @@ struct FDK{T,P<:VoxelDrivenProjector{T},C,W,H,A,B,S,F,R}
   brfft::R
 end
 
-FDK(image::ImageGeom, geometry; kwargs...) = FDK(image, projection_geometry(geometry); kwargs...)
+FDK(image::GridGeometry, geometry; kwargs...) = FDK(image, projection_geometry(geometry); kwargs...)
 
-FDK(image::ImageGeom, geometry::AbstractProjectionGeometry; kwargs...) =
+FDK(image::GridGeometry, geometry::AbstractProjectionGeometry; kwargs...) =
   throw(ArgumentError("FDK needs a ConeBeam, ArcConeBeam or ParallelBeam, not a $(nameof(typeof(geometry)))"))
 
-function FDK(image::ImageGeom, geometry::AbstractDetectorGeometry; redundancy::AbstractRedundancy=FullScan(),
-             window=:hann, cutoff::Real=1,
+function FDK(image::GridGeometry, geometry::AbstractDetectorGeometry; imagemask=nothing,
+             redundancy::AbstractRedundancy=FullScan(), window=:hann, cutoff::Real=1,
              eltype::Type{T}=Float32, storage=Array, launch::Union{Nothing,LaunchConfig}=nothing) where {T<:AbstractFloat}
   check_layout(launch, "FDK", (0, 1), "() or (R,), runs of R voxels along x")
   scan = circular_scan(geometry)
@@ -134,7 +134,7 @@ function FDK(image::ImageGeom, geometry::AbstractDetectorGeometry; redundancy::A
   # on the device
   backend = KA.get_backend(storage_array(g))
   device(a) = copyto!(KA.allocate(backend, T, size(a)), T.(a))
-  backprojector = voxel_driven_projector(image, g, launch, nothing, FDKScale(device(weights)))
+  backprojector = voxel_driven_projector(image, g, launch, imagemask, nothing, FDKScale(device(weights)))
   central = geometry isa ParallelBeam ? nothing : device(scan.central)
   fdk_plan(backprojector, central, adapt(storage, weight), device(response), npad)
 end
@@ -143,8 +143,8 @@ end
 function fdk_plan(backprojector, central, redundancy, response, npad)
   T = eltype(backprojector)
   backend = KA.get_backend(backprojector)
-  nu, nv = detectorsize(geometry(backprojector))
-  n = nviews(geometry(backprojector))
+  nu, nv = detectorsize(projection_geometry(backprojector))
+  n = nviews(projection_geometry(backprojector))
   padded = KA.zeros(backend, T, npad, nv, n)
   spectrum = KA.allocate(backend, Complex{T}, div(npad, 2) + 1, nv, n)
   FDK(backprojector, central, redundancy, response, padded, KA.allocate(backend, T, nu, nv, n), spectrum,
@@ -156,17 +156,17 @@ Adapt.adapt_structure(to, plan::FDK) =
            size(plan.padded, 1))
 
 """
-    CTOperators.fdk(image::ImageGeom, geometry, y; kwargs...)
+    CTOperators.fdk(image::GridGeometry, geometry, y; kwargs...)
 
 The [`FDK`](@ref) reconstruction of the line integrals `y` in one call, `FDK(image, geometry;
 kwargs...) * y`. Public but not exported: Sinograms.jl exports a function `fdk` of its own; with
 Sinograms.jl loaded, its `fdk` also takes an `FDK` plan, `fdk(plan, y)`, or the image and a
 geometry of this package, `fdk(image, geometry, y)`.
 """
-fdk(image::ImageGeom, geometry, y; kwargs...) = FDK(image, geometry; kwargs...) * y
+fdk(image::GridGeometry, geometry, y; kwargs...) = FDK(image, geometry; kwargs...) * y
 
 Base.eltype(::FDK{T}) where {T} = T
-geometry(plan::FDK) = geometry(plan.backprojector)
+projection_geometry(plan::FDK) = projection_geometry(plan.backprojector)
 image_geometry(plan::FDK) = image_geometry(plan.backprojector)
 imagesize(plan::FDK) = imagesize(plan.backprojector)
 datasize(plan::FDK) = datasize(plan.backprojector)
@@ -181,7 +181,7 @@ end
 function LinearAlgebra.mul!(x::AbstractArray, plan::FDK, y::AbstractArray)
   check_length(y, datasize(plan), "input")
   check_length(x, imagesize(plan), "output")
-  g = geometry(plan)
+  g = projection_geometry(plan)
   nu, nv = detectorsize(g)
   backend = KA.get_backend(plan)
   # 1. weighted rows into the padded buffer (the padding stays zero)

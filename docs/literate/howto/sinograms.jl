@@ -8,17 +8,18 @@
 
 using CTOperators, Sinograms, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection
 using CairoMakie, LinearAlgebra
-using ImageGeoms: axis
+using Tomograms: axiscoords
+using ImageGeoms: ImageGeom
 
 # ## A Sinograms geometry in a projector
 #
 # A cone-beam scan with an arc detector over a full circle, and the image grid (lengths in mm).
 # Sinograms.jl also accepts Unitful lengths; CTOperators.jl strips the units without converting
-# them, so the lengths of the Sinograms geometry must be in the same unit as those of the
-# `ImageGeom`:
+# them, so the lengths of the Sinograms geometry must be in the same unit as those of the image
+# grid:
 
 rg = CtFanArc(; ns=130, ds=0.6, nt=40, dt=0.8, na=64, dsd=400, dod=100)
-image = ImageGeom(; dims=(64, 64, 24), deltas=(1.0, 1.0, 1.0))
+image = GridGeometry((64, 64, 24); center=(0, 0, 0))
 op = JosephProjector(image, rg)
 datasize(op) == Sinograms.dims(rg)
 
@@ -32,7 +33,7 @@ projection_geometry(rg)
 # by voxels (largest at the thin skull):
 
 objects = ellipsoid(ellipsoid_parameters(; fovs=(64, 64, 24)))
-x = Float32.(phantom(axis(image, 1), axis(image, 2), axis(image, 3), objects, 2))
+x = Float32.(phantom(axiscoords(image, 1), axiscoords(image, 2), axiscoords(image, 3), objects, 2))
 y_ours = op * x
 y_sinograms = Float32.(radon(rays(rg), objects))
 norm(y_ours - y_sinograms) / norm(y_sinograms)
@@ -60,25 +61,26 @@ nothing #hide
 
 rg_helix = CtFanArc(; ns=130, ds=0.6, nt=40, dt=0.8, na=4 * 64, orbit=4 * 360, dsd=400, dod=100,
                     src=CtSourceHelix(; pitch=1.0, source_z0=-48))
-image = ImageGeom(; dims=(64, 64, 64), deltas=(1.0, 1.0, 1.0))
+image = GridGeometry((64, 64, 64); center=(0, 0, 0))
 objects = ellipsoid(ellipsoid_parameters(; fovs=(64, 64, 64)))
-x_true = Float32.(phantom(axis(image, 1), axis(image, 2), axis(image, 3), objects, 2));
+x_true = Float32.(phantom(axiscoords(image, 1), axiscoords(image, 2), axiscoords(image, 3), objects, 2));
 
 # Sinograms' `rays` handles only circular orbits, so we simulate the data with the projector
 # instead. To avoid using the same model for data and reconstruction, it projects the phantom on a
 # grid twice as fine:
 
-fine = ImageGeom(; dims=(128, 128, 128), deltas=(0.5, 0.5, 0.5))
-x_fine = Float32.(phantom(axis(fine, 1), axis(fine, 2), axis(fine, 3), objects, 2))
+fine = GridGeometry((128, 128, 128); spacing=(0.5, 0.5, 0.5), center=(0, 0, 0))
+x_fine = Float32.(phantom(axiscoords(fine, 1), axiscoords(fine, 2), axiscoords(fine, 3), objects, 2))
 y = JosephProjector(fine, rg_helix) * x_fine;
 
 # CGNR with the projector on the reconstruction grid, and for comparison Sinograms' FDK, which
-# treats the scan as circular:
+# treats the scan as circular (Sinograms.jl takes an `ImageGeom` of ImageGeoms.jl;
+# `ImageGeom(image)` converts the grid):
 
 op = JosephProjector(image, rg_helix)
 solver = createLinearSolver(CGNR, op; AHA=normalOperator(op), iterations=20)
 x_cg = reshape(solve!(solver, vec(y)), size(x_true))
-x_fdk = Float32.(fdk(plan_fbp(rg_helix, image), y));
+x_fdk = Float32.(fdk(plan_fbp(rg_helix, ImageGeom(image)), y));
 
 # Axial (top) and sagittal (bottom, `z` from bottom to top) slices: CGNR recovers the whole volume,
 # with ringing visible in the figure; FDK sees only a band of slices, smeared by the motion of the

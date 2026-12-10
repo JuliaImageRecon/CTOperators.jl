@@ -7,7 +7,7 @@
 # depth.
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, CairoMakie
-using ImageGeoms: axis
+using Tomograms: axiscoords
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "tutorial_figures.jl")) #hide
 
 # ## The object
@@ -15,9 +15,9 @@ include(joinpath(pkgdir(CTOperators), "docs", "utils", "tutorial_figures.jl")) #
 # A slab of 64 × 64 × 32 voxels of 1 mm, the `z` axis pointing from the detector to the source.
 # Three balls of radius 5 mm lie side by side along `x`, at three depths: `z = -8`, `0` and `8` mm.
 
-image = ImageGeom(; dims=(64, 64, 32), deltas=(1.0, 1.0, 1.0))
+image = GridGeometry((64, 64, 32); center=(0, 0, 0))
 balls = [ellipsoid((x, 0, z), (5, 5, 5), (0, 0, 0), 1.0) for (x, z) in ((-15, -8), (0, 0), (15, 8))]
-x_true = Float32.(phantom(axis(image, 1), axis(image, 2), axis(image, 3), balls, 2));
+x_true = Float32.(phantom(axiscoords(image, 1), axiscoords(image, 2), axiscoords(image, 3), balls, 2));
 
 # ## The scan
 #

@@ -8,7 +8,7 @@
 # the start image of an iterative method.
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, CairoMakie, LinearAlgebra
-using ImageGeoms: axis
+using Tomograms: axiscoords
 using ImagePhantoms: ellipsoid_parameters
 
 # ## Phantom and data
@@ -18,9 +18,9 @@ using ImagePhantoms: ellipsoid_parameters
 # the source, cells of 2 mm (1 mm at the axis). The data are the forward projection of the phantom
 # with Joseph's method.
 
-image = ImageGeom(; dims=(64, 64, 48), deltas=(1.0, 1.0, 1.0))
+image = GridGeometry((64, 64, 48); center=(0, 0, 0))
 phantom_ellipsoids = ellipsoid(ellipsoid_parameters(; fovs=(64, 64, 48)))
-x_true = Float32.(phantom(axis(image, 1), axis(image, 2), axis(image, 3), phantom_ellipsoids, 2))
+x_true = Float32.(phantom(axiscoords(image, 1), axiscoords(image, 2), axiscoords(image, 3), phantom_ellipsoids, 2))
 geometry = circular_cone_beam(; angles=range(0, 2pi, 181)[1:180], dso=200, dsd=400, nu=112, nv=64, du=2.0)
 op = JosephProjector(image, geometry)
 y = op * x_true;
@@ -68,7 +68,7 @@ x_half = CTOperators.fdk(image, geometry, y; window=:hann, cutoff=0.5)
 fig = Figure(size=(800, 320)) #hide
 ax = Axis(fig[1, 1]; xlabel="x (mm)", ylabel="value") #hide
 for (name, x) in (("phantom", x_true), ("ramp", x_ramp), ("Hann", x_fdk), ("Hann, cutoff 0.5", x_half)) #hide
-  lines!(ax, collect(axis(image, 1)), x[:, 33, 25]; label=name) #hide
+  lines!(ax, collect(axiscoords(image, 1)), x[:, 33, 25]; label=name) #hide
 end #hide
 axislegend(ax; position=:cb) #hide
 save("fdk_windows.png", fig) #hide

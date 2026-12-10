@@ -40,7 +40,7 @@ end
 segments(g, image) = segments(raytype(g), g, image)
 segments(::RaySegment, g, image) = RayList(g)
 function segments(::RayLine, g, image)
-  reach = sqrt(sum(abs2, image.dims .* image.deltas))
+  reach = sqrt(sum(abs2, size(image) .* spacing(image)))
   starts, ends = zeros(3, nrays(g)), zeros(3, nrays(g))
   for i in 1:nrays(g)
     a, b = ray(g, i)
@@ -56,9 +56,9 @@ function setup(p)
   zyx = [3, 2, 1]
   starts = Matrix{Float32}(r.starts[zyx, :])   # 3 × nrays column-major = C-ordered (nrays, 3)
   ends = Matrix{Float32}(r.ends[zyx, :])
-  first = [axis(p.image, d)[1] for d in 1:3]
+  first = [axiscoords(p.image, d)[1] for d in 1:3]
   PPState(cp.asarray(np.asarray(starts).T), cp.asarray(np.asarray(ends).T),
-          np.asarray(Float32.(first[zyx])), np.asarray(Float32.(collect(p.image.deltas)[zyx])), p.image.dims)
+          np.asarray(Float32.(first[zyx])), np.asarray(Float32.(collect(spacing(p.image))[zyx])), size(p.image))
 end
 
 # images (nx, ny, nz) become C-ordered (nz, ny, nx) CuPy arrays, projection data flat vectors

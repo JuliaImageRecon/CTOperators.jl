@@ -42,7 +42,7 @@ siddon_app(8) #hide
 # single ray puts its intersection lengths into the pixels. Rounded to two digits, first index x
 # (rows of the printout), second index y:
 
-image = ImageGeom(; dims=(8, 8), deltas=(1.0, 1.0))
+image = GridGeometry((8, 8); center=(0, 0))
 ray = RayList([-6.0; -2.0; 0.0;;], [6.0; 3.0; 0.0;;])
 weights = reshape(adjoint(SiddonProjector(image, ray; eltype=Float64)) * [1.0], 8, 8)
 round.(weights; digits=2)

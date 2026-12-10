@@ -57,7 +57,7 @@ nothing #hide
 
 # Together these are the parameters of a circular cone-beam scan. With 64 views over one turn:
 
-image = ImageGeom(; dims=(64, 64, 64), deltas=(1.0, 1.0, 1.0))
+image = GridGeometry((64, 64, 64); center=(0, 0, 0))
 circle = circular_cone_beam(; angles=range(0, 2pi, 65)[1:64], dso=128, dsd=256, nu=96, nv=64, du=2.0, dv=2.0)
 datasize(circle)
 

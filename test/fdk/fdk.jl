@@ -59,9 +59,10 @@ end
   g = cone(angles)
   tilted = ConeBeam(g.source, g.center, g.u .+ 0.2 .* (g.center .- g.source) ./ 150, g.v; nu=8, nv=4)
   @test_throws ArgumentError circular_scan(tilted)
-  @test_throws ArgumentError FDK(ImageGeom(; dims=(8, 8, 4)), RayList(g))
-  @test_throws ArgumentError FDK(ImageGeom(; dims=(8, 8)), g)                      # 2D image, 4 rows
-  @test_throws ArgumentError FDK(ImageGeom(; dims=(8, 8, 1)), g)                   # one layer along z, 4 rows
+  @test_throws ArgumentError FDK(GridGeometry((8, 8, 4); center=(0, 0, 0)), RayList(g))
+  @test_throws ArgumentError FDK(GridGeometry((8, 8); center=(0, 0)), g)                      # 2D image, 4 rows
+  # one layer along z, 4 rows
+  @test_throws ArgumentError FDK(GridGeometry((8, 8, 1); center=(0, 0, 0)), g)
   # cells of different width, arcs of different radius
   wide = copy(g.u)
   wide[:, 3] .*= 1.01
@@ -99,7 +100,7 @@ end
   # short scans are not a full scan
   @test_throws ArgumentError views(cone(range(0, pi + 0.5, 20)))
   @test_throws ArgumentError views(cone(range(0, 1.5pi, 20)))
-  @test_throws ArgumentError FDK(ImageGeom(; dims=(8, 8, 4)), cone(range(0, pi + 0.5, 20)))
+  @test_throws ArgumentError FDK(GridGeometry((8, 8, 4); center=(0, 0, 0)), cone(range(0, pi + 0.5, 20)))
 end
 
 # A redundancy weighting of one's own: a weight per data value from an array (it travels to the
@@ -122,7 +123,7 @@ end
 end
 
 @testitem "FDK: custom redundancy" tags = [:fdk] setup = [CustomRedundancy] begin
-  image = ImageGeom(; dims=(16, 16, 8))
+  image = GridGeometry((16, 16, 8); center=(0, 0, 0))
   g = circular_cone_beam(; angles=range(0, 2pi, 25)[1:24], dso=60, dsd=100, nu=24, nv=12, du=1.2)
   y = rand(datasize(g)...)
   full = FDK(image, g; eltype=Float64) * y
@@ -160,14 +161,15 @@ end
   cone(angles) = circular_cone_beam(; angles, dso=100, dsd, nu, nv=4, du)
   @test_throws ArgumentError redundancy_weights(ParkerWeights(), circular_scan(cone(range(0, pi + 2fan - 0.05, 40))),
                                                 cone(range(0, pi + 2fan - 0.05, 40)))
-  @test_throws ArgumentError FDK(ImageGeom(; dims=(8, 8, 4)), cone(range(0, 2.2pi, 80)); redundancy=ParkerWeights())
-  @test_throws ArgumentError FDK(ImageGeom(; dims=(8, 8, 4)), cone(range(0, pi + 2fan, 40)))   # FullScan
+  @test_throws ArgumentError FDK(GridGeometry((8, 8, 4); center=(0, 0, 0)), cone(range(0, 2.2pi, 80));
+                                 redundancy=ParkerWeights())
+  @test_throws ArgumentError FDK(GridGeometry((8, 8, 4); center=(0, 0, 0)), cone(range(0, pi + 2fan, 40)))   # FullScan
 end
 
 # Weights given as arrays: the full scan as arrays reconstructs as FullScan(), dimensions of length
 # 1 stand for all cells or views along them.
 @testitem "FDK: array redundancy" tags = [:fdk] begin
-  image = ImageGeom(; dims=(16, 16, 8))
+  image = GridGeometry((16, 16, 8); center=(0, 0, 0))
   n = 24
   g = circular_cone_beam(; angles=range(0, 2pi, n + 1)[1:n], dso=60, dsd=100, nu=24, nv=12, du=1.2)
   nu, nv = detectorsize(g)
@@ -185,13 +187,13 @@ end
 end
 
 @testitem "FDK: parallel beam" tags = [:fdk] begin
+  using Tomograms: axiscoords
   using ImagePhantoms
-  using ImageGeoms: axis
-  image = ImageGeom(; dims=(64, 64), deltas=(1.0, 1.0))
+  image = GridGeometry((64, 64); center=(0, 0))
   disk = [ellipse(0, 0, 20, 20, 0, 1.0)]
   nu = 96
   us = ((0:nu-1) .- (nu - 1) / 2)
-  inner = [hypot(a, b) < 16 for a in axis(image, 1), b in axis(image, 2)]
+  inner = [hypot(a, b) < 16 for a in axiscoords(image, 1), b in axiscoords(image, 2)]
   for angles in (range(0, pi, 181)[1:180], range(0, 2pi, 361)[1:360])
     y = reshape([radon(disk)(u, phi) for u in us, phi in angles], nu, 1, :)
     g = parallel_beam(; angles, nu, nv=1, du=1.0)
@@ -213,12 +215,13 @@ end
 #   a flat detector, so only the discretization remains (measured 0.07 % at most); that derivation
 #   does not cover rows filtered along an arc (measured -0.7 %, bound 1 %).
 @testitem "FDK: circular cone beam" tags = [:fdk] setup = [Rays] begin
+  using Tomograms: axiscoords
+  using ImageGeoms
   using ImagePhantoms
-  using ImageGeoms: axis
-  image = ImageGeom(; dims=(40, 40, 24), deltas=(1.0, 1.0, 1.0))
+  image = GridGeometry((40, 40, 24); center=(0, 0, 0))
   ob = [ellipsoid((0, 0, 0), (12, 12, 7), (0, 0, 0), 1.0)]
   exact = 4 / 3 * pi * 12 * 12 * 7
-  inner = [hypot(a, b) < 9 for a in axis(image, 1), b in axis(image, 2)]
+  inner = [hypot(a, b) < 9 for a in axiscoords(image, 1), b in axiscoords(image, 2)]
   angles = range(0, 2pi, 181)[1:180]
   for (g, volume_bound) in ((circular_cone_beam(; angles, dso=120, dsd=240, nu=96, nv=48, du=1.5), 0.005),
                             (circular_cone_beam(; angles, dso=120, dsd=240, nu=96, nv=48, du=1.5, detector=:arc), 0.01),
@@ -247,12 +250,12 @@ end
 # discretization: central slices measured 0.997 to 0.999 (max deviation 0.0034 cone, 0.007
 # parallel), the volume as for the full scans (flat and parallel within 0.15 %, arc -0.7 %).
 @testitem "FDK: short scans" tags = [:fdk] setup = [Rays] begin
+  using Tomograms: axiscoords
   using ImagePhantoms
-  using ImageGeoms: axis
-  image = ImageGeom(; dims=(40, 40, 24), deltas=(1.0, 1.0, 1.0))
+  image = GridGeometry((40, 40, 24); center=(0, 0, 0))
   ob = [ellipsoid((0, 0, 0), (12, 12, 7), (0, 0, 0), 1.0)]
   exact = 4 / 3 * pi * 12 * 12 * 7
-  inner = [hypot(a, b) < 9 for a in axis(image, 1), b in axis(image, 2)]
+  inner = [hypot(a, b) < 9 for a in axiscoords(image, 1), b in axiscoords(image, 2)]
   fan = Dict(:flat => atan(47.5 * 1.5 / 240), :arc => 47.5 * 1.5 / 240)   # half the fan angle
   cone(detector, start, direction, extra) =
     circular_cone_beam(; angles=start .+ direction .* range(0, pi + 2fan[detector] + extra, 130), dso=120, dsd=240,
@@ -271,6 +274,7 @@ end
 # Sinograms.jl's FDK (MIT) as reference: on its own test case both reconstruct with errors of the
 # same size; the reconstructions differ by about as much as each differs from the phantom at its edge.
 @testitem "FDK: Sinograms" tags = [:fdk, :sinograms] begin
+  using ImageGeoms
   using Sinograms, ImagePhantoms, LinearAlgebra
   using Sinograms: plan_fbp, rays, CtFanArc, CtFanFlat
   ob = ellipsoid((2.0, 3.0, 4.0), (8.0, 7.0, 6.0))
@@ -294,7 +298,7 @@ end
 
 @testitem "FDK: devices" tags = [:fdk, :gpu] setup = [Backends, CustomRedundancy] begin
   using Adapt, LinearAlgebra
-  image = ImageGeom(; dims=(24, 24, 12))
+  image = GridGeometry((24, 24, 12); center=(0, 0, 0))
   for g in (circular_cone_beam(; angles=range(0, 2pi, 41)[1:40], dso=60, dsd=100, nu=40, nv=20, du=1.2),
             circular_cone_beam(; angles=range(0, 2pi, 41)[1:40], dso=60, dsd=100, nu=40, nv=20, du=1.2, detector=:arc),
             parallel_beam(; angles=range(0, pi, 31)[1:30], nu=36, nv=12, du=1.0))
@@ -324,5 +328,17 @@ end
         @test norm(x - parker) <= 1e-5 * norm(parker)
       end
     end
+  end
+end
+
+# The element type of the image grid does not matter: a grid exact in Float32 gives the same
+# reconstruction from a Float32 and a Float64 grid.
+@testitem "FDK: element type of the image grid" tags = [:fdk] begin
+  g = circular_cone_beam(; angles=range(0, 2pi, 21)[1:20], dso=60, dsd=100, nu=24, nv=12, du=1.2)
+  y = rand(Float32, datasize(g))
+  for T in (Float32, Float64)
+    x32, x64 = (FDK(GridGeometry((16, 16, 8); spacing=G.((1.0, 1.0, 1.25)), center=G.((-0.5, 0.25, 0.125))), g;
+                    eltype=T) * y for G in (Float32, Float64))
+    @test eltype(x32) == T && x32 == x64
   end
 end

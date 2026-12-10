@@ -5,7 +5,7 @@
 # [RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl).
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection
-using ImageGeoms: axis
+using Tomograms: axiscoords
 using CairoMakie, Random   # for the figures and the noise of this example
 using WGLMakie, Bonito #hide
 WGLMakie.activate!(px_per_unit=2, scalefactor=1) #hide
@@ -15,20 +15,20 @@ bonito_page("getting_started") #hide
 
 # ## The image
 #
-# The image is the voxel grid we reconstruct into, described by an `ImageGeom` from
-# [ImageGeoms.jl](https://github.com/JuliaImageRecon/ImageGeoms.jl) (re-exported by CTOperators.jl;
-# its function `axis` gives the voxel centers along one dimension): 64³ voxels of 1 mm, centered at
-# the origin.
+# The image is the voxel grid we reconstruct into, described by a `GridGeometry` from
+# [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl) (exported by CTOperators.jl; the
+# function `axiscoords` of Tomograms.jl gives the voxel centers along one axis): 64³ voxels of
+# 1 mm, centered at the origin.
 
 n = 64
-image = ImageGeom(; dims=(n, n, n), deltas=(1.0, 1.0, 1.0));
+image = GridGeometry((n, n, n); center=(0, 0, 0));
 
 # The object is the 3D Shepp-Logan phantom of
 # [ImagePhantoms.jl](https://github.com/JuliaImageRecon/ImagePhantoms.jl), a set of ellipsoids.
 # Sampled on the image grid (each voxel the average of 2³ samples) it is the ground truth.
 
 objects = ellipsoid(ellipsoid_parameters(; fovs=(n, n, n)))
-x_true = Float32.(phantom(axis(image, 1), axis(image, 2), axis(image, 3), objects, 2));
+x_true = Float32.(phantom(axiscoords(image, 1), axiscoords(image, 2), axiscoords(image, 3), objects, 2));
 
 # ## The scan
 #

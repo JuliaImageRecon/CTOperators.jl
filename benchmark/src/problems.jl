@@ -4,16 +4,16 @@
 
 using CTOperators, LinearAlgebra, StaticArrays
 using ImagePhantoms: ellipsoid, phantom, radon
-using ImageGeoms: axis
+using Tomograms: axiscoords, spacing
 
 struct Problem
   name::String
-  image::ImageGeom
+  image::GridGeometry
   geometry::AbstractProjectionGeometry
 end
 
-# n³ volume of unit voxels, offsets so that no ray lies in a plane between voxels
-volume(n) = ImageGeom(; dims=(n, n, n), deltas=(1.0, 1.0, 1.0), offsets=(0.37, 0.11, -0.23))
+# n³ volume of unit voxels, off center so that no ray lies in a plane between voxels
+volume(n) = GridGeometry((n, n, n); center=(-0.37, -0.11, 0.23))
 
 # Cone beam with magnification 2, a detector covering the volume, views over a full turn.
 cone(n, nviews) = circular_cone_beam(; angles=range(0, 2pi, nviews + 1)[1:nviews], dso=2n, dsd=4n,
@@ -28,7 +28,7 @@ parallel(n, nviews) = parallel_beam(; angles=range(0, pi, nviews + 1)[1:nviews],
 # 256 x 128 cells of 2 mm (1 mm at the axis), the source 500 mm from the axis, a volume of 128³ voxels
 # of 1 mm. Sinograms.jl's CtFanFlat(; ns=256, nt=128, ds=2, dt=2, na=360, dsd=1000, dod=500) is the
 # same geometry (checked by its adapter).
-fdk_volume() = ImageGeom(; dims=(128, 128, 128), deltas=(1.0f0, 1.0f0, 1.0f0))
+fdk_volume() = GridGeometry((128, 128, 128); spacing=(1.0f0, 1.0f0, 1.0f0), center=(0.0f0, 0.0f0, 0.0f0))
 fdk_scan() = circular_cone_beam(; angles=range(0, 2pi, 361)[1:360], dso=500, dsd=1000, nu=256, nv=128, du=2.0)
 
 const PROBLEMS = Dict(
@@ -52,8 +52,8 @@ end
 
 # the phantom on the image grid (voxel averages of 2³ samples), Float32
 function phantom_image(p::Problem)
-  objects = phantom_objects(p.image.dims[1])
-  Float32.(phantom(axis(p.image, 1), axis(p.image, 2), axis(p.image, 3), objects, 2))
+  objects = phantom_objects(size(p.image, 1))
+  Float32.(phantom(axiscoords(p.image, 1), axiscoords(p.image, 2), axiscoords(p.image, 3), objects, 2))
 end
 
 # Coordinates (u, v, phi, theta) of ImagePhantoms' 3D `radon` for the line through a and b.
@@ -70,7 +70,7 @@ end
 # the exact line integrals of the phantom along them.
 function error_rays(p::Problem; n=20_000)
   idx = unique(round.(Int, range(1, nrays(p.geometry), length=min(n, nrays(p.geometry)))))
-  objects = phantom_objects(p.image.dims[1])
+  objects = phantom_objects(size(p.image, 1))
   exact = [radon(objects)(line_coordinates(ray(p.geometry, i)...)...) for i in idx]
   idx, exact
 end

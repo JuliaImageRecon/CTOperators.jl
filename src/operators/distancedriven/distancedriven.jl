@@ -1,5 +1,6 @@
 """
-    DistanceDrivenProjector(image::ImageGeom, geometry; eltype=Float32, storage=Array, launch=nothing, raymask=nothing)
+    DistanceDrivenProjector(image::GridGeometry, geometry; imagemask=nothing, eltype=Float32, storage=Array,
+                            launch=nothing, raymask=nothing)
 
 Projector with the distance-driven method (De Man & Basu 2004), which integrates over the detector
 cells instead of following single rays. Per view the image is cut into layers perpendicular to the
@@ -27,14 +28,14 @@ Keywords:
   as `Bool` on the device of the operator. Masked data elements give 0 in the forward projection and
   contribute nothing to the back projection.
 
-The mask of `image` (e.g. `ImageGeom(MaskCircle(); dims, deltas)`, the circular field of view)
-selects the voxels: voxels outside count as 0 in the forward projection and get 0 in the back
+The image mask `imagemask` (`nothing`, or an array of the image size on any device, e.g. the
+circular field of view) selects the voxels: voxels outside count as 0 in the forward projection and get 0 in the back
 projection, and the layers are limited to the bounding box of the image mask. See [Use Masks](@ref).
 
 # Example
 
 ```julia
-image = ImageGeom(; dims=(128, 128, 64), deltas=(1, 1, 1))
+image = GridGeometry((128, 128, 64); center=(0, 0, 0))   # Tomograms.jl
 geometry = circular_cone_beam(; angles=range(0, 2pi, 361)[1:360], dso=500, dsd=1000,
                               nu=256, nv=128, du=1, dv=1)
 op = DistanceDrivenProjector(image, geometry)
@@ -49,7 +50,7 @@ References:
 * R. Liu, L. Fu, B. De Man, H. Yu, "GPU-based branchless distance-driven projection and
   backprojection", IEEE Trans. Comput. Imaging 3(4), 617–632, 2017.
 """
-struct DistanceDrivenProjector{T,G<:AbstractDetectorGeometry{T},B<:KA.Backend,I<:ImageGeom,L<:Union{Nothing,LaunchConfig},M<:ProjectorMasks,V<:VoxelGrid{T}} <: AbstractProjector{T,G}
+struct DistanceDrivenProjector{T,G<:AbstractDetectorGeometry{T},B<:KA.Backend,I<:GridGeometry,L<:Union{Nothing,LaunchConfig},M<:ProjectorMasks,V<:VoxelGrid{T}} <: AbstractProjector{T,G}
   image::I
   grid::V
   geometry::G
@@ -58,33 +59,36 @@ struct DistanceDrivenProjector{T,G<:AbstractDetectorGeometry{T},B<:KA.Backend,I<
   masks::M
 end
 
-function DistanceDrivenProjector(image::ImageGeom, geometry::AbstractDetectorGeometry; eltype::Type{T}=Float32,
-                                 storage=Array, launch::Union{Nothing,LaunchConfig}=nothing, raymask=nothing) where {T<:AbstractFloat}
-  distance_driven_projector(image, device_geometry(geometry, T, storage), launch, raymask)
+function DistanceDrivenProjector(image::GridGeometry, geometry::AbstractDetectorGeometry; imagemask=nothing,
+                                 eltype::Type{T}=Float32, storage=Array, launch::Union{Nothing,LaunchConfig}=nothing,
+                                 raymask=nothing) where {T<:AbstractFloat}
+  distance_driven_projector(image, device_geometry(geometry, T, storage), launch, imagemask, raymask)
 end
 
-DistanceDrivenProjector(image::ImageGeom, geometry::MultiRay; kwargs...) =
+DistanceDrivenProjector(image::GridGeometry, geometry::MultiRay; kwargs...) =
   throw(ArgumentError("DistanceDrivenProjector integrates over the whole detector cell; it takes the " *
                       "geometry of the MultiRay, not the MultiRay"))
 
-DistanceDrivenProjector(image::ImageGeom, geometry::AbstractProjectionGeometry; kwargs...) =
+DistanceDrivenProjector(image::GridGeometry, geometry::AbstractProjectionGeometry; kwargs...) =
   throw(ArgumentError("DistanceDrivenProjector needs detector cells: a ConeBeam, ArcConeBeam or ParallelBeam, " *
                       "not a $(nameof(typeof(geometry)))"))
 
-DistanceDrivenProjector(image::ImageGeom, geometry; kwargs...) =
+DistanceDrivenProjector(image::GridGeometry, geometry; kwargs...) =
   DistanceDrivenProjector(image, projection_geometry(geometry); kwargs...)
 
 # from a geometry already in the operator's element type and on its device
-function distance_driven_projector(image::ImageGeom, geometry::AbstractDetectorGeometry{T}, launch, raymask) where {T}
+function distance_driven_projector(image::GridGeometry, geometry::AbstractDetectorGeometry{T}, launch, imagemask,
+                                   raymask) where {T}
   check_ray_layout(launch, "DistanceDrivenProjector")
   backend = KA.get_backend(storage_array(geometry))
-  DistanceDrivenProjector(image, VoxelGrid{T}(image), geometry, backend, launch, ProjectorMasks(image, geometry, raymask))
+  DistanceDrivenProjector(image, VoxelGrid{T}(image, imagemask), geometry, backend, launch,
+                          ProjectorMasks(image, geometry, imagemask, raymask))
 end
 
-geometry(op::DistanceDrivenProjector) = op.geometry
+projection_geometry(op::DistanceDrivenProjector) = op.geometry
 image_geometry(op::DistanceDrivenProjector) = op.image
 similar_projector(op::DistanceDrivenProjector, geometry::AbstractDetectorGeometry; raymask=ray_mask(op)) =
-  distance_driven_projector(op.image, geometry, op.launch, raymask)
+  distance_driven_projector(op.image, geometry, op.launch, image_mask(op), raymask)
 projector_masks(op::DistanceDrivenProjector) = op.masks
 handles_raymask(::DistanceDrivenProjector) = true
 KA.get_backend(op::DistanceDrivenProjector) = op.backend

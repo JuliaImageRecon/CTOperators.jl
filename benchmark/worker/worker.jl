@@ -67,7 +67,7 @@ isfile(OUT) || write(OUT, HEADER * "\n")
 for name in PROBLEM_NAMES
   p = PROBLEMS[name]()
   supports(p) || continue
-  front = [LIB, library_version(), "\"$(method_name())\"", "\"$(device_name())\"", name, prod(p.image.dims),
+  front = [LIB, library_version(), "\"$(method_name())\"", "\"$(device_name())\"", name, prod(size(p.image)),
            nrays(p.geometry), Threads.nthreads()]
   if RECONSTRUCTION
     rmin, rmed, tsetup, err = measure_reconstruction(p)

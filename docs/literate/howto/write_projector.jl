@@ -8,7 +8,7 @@
 # with this projector.
 
 using CTOperators, KernelAbstractions, Atomix, LinearAlgebra, ImagePhantoms
-using ImageGeoms: axis
+using Tomograms: axiscoords
 using CTOperators: VoxelGrid, to_index, clip, device_geometry, storage_array
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "sampling_figures.jl")) #hide
 
@@ -38,9 +38,10 @@ nothing #hide
 #   subtype implements `imagesize`, `datasize`, `forward!(y, op, x)`, `backward!(x, op, y)` and
 #   `KernelAbstractions.get_backend(op)`. This is enough to wrap a projector of another package,
 #   whatever its geometry.
-# * [`AbstractProjector`](@ref): an operator for an `ImageGeom` and one of the projection geometries
-#   of this package. A subtype implements `geometry`, `image_geometry`, `similar_projector`,
-#   `forward!` and `backward!`; image size, data size and the device follow from the two geometries.
+# * [`AbstractProjector`](@ref): an operator for an image grid (a `GridGeometry` of Tomograms.jl)
+#   and one of the projection geometries of this package. A subtype implements
+#   `projection_geometry`, `image_geometry`, `similar_projector`, `forward!` and `backward!`; image
+#   size, data size and the device follow from the two geometries.
 #
 # In return an operator works with `op * x`, `mul!`, `adjoint(op)`, `rowsums`, `colsums`, solvers of
 # RegularizedLeastSquares.jl (with the normal operator `normalOperator(op)` of
@@ -59,7 +60,7 @@ nothing #hide
 # `samples`, the number of samples per voxel length. The type parameters keep the fields concrete,
 # so that applying the operator is type-stable.
 
-struct SamplingProjector{T,G<:AbstractProjectionGeometry{T},B,I<:ImageGeom,V<:VoxelGrid{T}} <: AbstractProjector{T,G}
+struct SamplingProjector{T,G<:AbstractProjectionGeometry{T},B,I<:GridGeometry,V<:VoxelGrid{T}} <: AbstractProjector{T,G}
   image::I
   grid::V
   geometry::G
@@ -72,7 +73,7 @@ end
 # accordingly. [`CTOperators.storage_array`](@ref) returns one of the geometry's arrays, which tells
 # the backend.
 
-function SamplingProjector(image::ImageGeom, geometry::AbstractProjectionGeometry; eltype::Type{T}=Float32,
+function SamplingProjector(image::GridGeometry, geometry::AbstractProjectionGeometry; eltype::Type{T}=Float32,
                            storage=Array, samples=2) where {T<:AbstractFloat}
   g = device_geometry(geometry, T, storage)
   SamplingProjector(image, VoxelGrid{T}(image), g, get_backend(storage_array(g)), T(samples))
@@ -80,12 +81,12 @@ end
 
 # ## The interface
 #
-# `geometry` and `image_geometry` return the two geometries. `similar_projector` builds the same
-# kind of projector, with the same image and options, for another geometry that is already on the
-# right device and possibly in another element type: `subset(op, views)` and `adapt(CuArray, op)`
+# `projection_geometry` and `image_geometry` return the two geometries. `similar_projector` builds
+# the same kind of projector, with the same image and options, for another geometry that is already
+# on the right device and possibly in another element type: `subset(op, views)` and `adapt(CuArray, op)`
 # call it.
 
-CTOperators.geometry(op::SamplingProjector) = op.geometry
+CTOperators.projection_geometry(op::SamplingProjector) = op.geometry
 CTOperators.image_geometry(op::SamplingProjector) = op.image
 function CTOperators.similar_projector(op::SamplingProjector, geometry::AbstractProjectionGeometry{T}) where {T}
   backend = get_backend(storage_array(geometry))
@@ -170,7 +171,7 @@ end
 # The new projector works like those of the package, here on a helical cone-beam scan:
 
 n = 64
-image = ImageGeom(; dims=(n, n, n), deltas=(1.0, 1.0, 1.0))
+image = GridGeometry((n, n, n); center=(0, 0, 0))
 geometry = helical_cone_beam(; angles=range(0, 4pi, 121)[1:120], pitch=n / 2, z0=-n / 2, dso=2n, dsd=4n,
                              nu=192, nv=96, du=1.0)
 op = SamplingProjector(image, geometry)
@@ -191,7 +192,7 @@ datasize(subset(op, 1:10)), size(colsums(op))
 # voxel's value and Joseph's interpolation:
 
 objects = ellipsoid(ellipsoid_parameters(; fovs=(n, n, n)))
-x_true = Float32.(phantom(axis(image, 1), axis(image, 2), axis(image, 3), objects, 2))
+x_true = Float32.(phantom(axiscoords(image, 1), axiscoords(image, 2), axiscoords(image, 3), objects, 2))
 y_joseph = JosephProjector(image, geometry) * x_true
 [norm(SamplingProjector(image, geometry; samples=s) * x_true - y_joseph) / norm(y_joseph) for s in (1, 2, 4)]
 
@@ -223,16 +224,18 @@ y_joseph = JosephProjector(image, geometry) * x_true
 # ## Support for masks
 #
 # The generic layer applies the masks of an operator (see [Masks](@ref)). The sampling projector
-# above gets the image mask of its `ImageGeom` this way, applied by multiplication, and has no ray
-# mask. A projector can do more in two independent steps:
+# above has none. A projector supports masks in three steps, each building on the one before:
 #
-# * **Clip the rays to the bounding box of the image mask:** clip with `grid.lo` and `grid.hi` of the
-#   `VoxelGrid` instead of the volume.
-# * **Store a ray mask and skip masked rays:** store a `CTOperators.ProjectorMasks` built from the
-#   keyword `raymask`, return it from `CTOperators.projector_masks`, pass `CTOperators.ray_mask(op)`
-#   to the kernels (`CTOperators.is_masked(raymask, i)`), define
-#   `CTOperators.handles_raymask(::MyProjector) = true`, and accept the keyword
-#   `raymask=CTOperators.ray_mask(op)` in `similar_projector`, which `subset` and `adapt` call.
+# * **Store the masks:** accept the keywords `imagemask` and `raymask`, store
+#   `CTOperators.ProjectorMasks(image, geometry, imagemask, raymask)` and return it from
+#   `CTOperators.projector_masks`; `similar_projector` passes `CTOperators.image_mask(op)` on and
+#   accepts the keyword `raymask=CTOperators.ray_mask(op)`, which `subset` and `adapt` call. The
+#   generic layer then applies both masks by multiplication.
+# * **Clip the rays to the bounding box of the image mask:** build the grid with the mask,
+#   `VoxelGrid{T}(image, imagemask)`, and clip with `grid.lo` and `grid.hi` instead of the volume.
+# * **Skip masked rays:** pass `CTOperators.ray_mask(op)` to the kernels
+#   (`CTOperators.is_masked(raymask, i)`) and define `CTOperators.handles_raymask(::MyProjector) =
+#   true`.
 #
 # ## Wrapping another package
 #

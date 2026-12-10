@@ -1,4 +1,4 @@
-# Masks: an image mask (the voxels that are reconstructed, from the mask of the `ImageGeom`) and a
+# Masks: an image mask (the voxels that are reconstructed, the projector keyword `imagemask`) and a
 # ray mask (the data elements that are used, the projector keyword `raymask`); `true` means used, `false`
 # masked. A projector with masks applies
 #
@@ -10,11 +10,13 @@
 # that mask to them.
 
 """
-    ProjectorMasks(image::ImageGeom, geometry, raymask)
+    ProjectorMasks(image::GridGeometry, geometry, imagemask, raymask)
 
-The masks of a projector on the device of `geometry`: the image mask of `image` (`nothing` if all
-voxels are used) and the ray mask `raymask` (`nothing`, or a `Bool` array of the data size, `true`
-for the data elements that are used). For implementations of projectors.
+The masks of a projector on the device of `geometry`: the image mask `imagemask` (`nothing`, or an
+array of the size of `image`, `true` for the voxels that are used; `nothing` if all are) and the ray
+mask `raymask` (`nothing`, or an array of the data size, `true` for the data elements that are
+used), both from any device and stored as `Bool` arrays on the device of `geometry`. For
+implementations of projectors.
 """
 struct ProjectorMasks{I,R}
   image::I
@@ -23,9 +25,13 @@ end
 
 const NO_MASKS = ProjectorMasks(nothing, nothing)
 
-function ProjectorMasks(image::ImageGeom, geometry::AbstractProjectionGeometry, raymask)
+function ProjectorMasks(image::GridGeometry, geometry::AbstractProjectionGeometry, imagemask, raymask)
   backend = KA.get_backend(storage_array(geometry))
-  imagemask = all(image.mask) ? nothing : device_mask(backend, image.mask)
+  if !isnothing(imagemask)
+    size(imagemask) == size(image) ||
+      throw(DimensionMismatch("imagemask has size $(size(imagemask)), the image grid $(size(image))"))
+    imagemask = all(Array(imagemask)) ? nothing : device_mask(backend, imagemask)
+  end
   if !isnothing(raymask)
     length(raymask) == nrays(geometry) ||
       throw(DimensionMismatch("raymask has $(length(raymask)) entries for $(nrays(geometry)) rays $(datasize(geometry))"))
@@ -40,12 +46,9 @@ device_mask(backend, mask) = copyto!(KA.allocate(backend, Bool, size(mask)), Arr
 """
     projector_masks(op::AbstractCTOperator) -> ProjectorMasks
 
-The masks of `op`. Projectors of this package store them. Default for an `AbstractProjector`: the
-mask of its `ImageGeom`, copied to the device at every call, and no ray mask. Default for any other
-`AbstractCTOperator`: no masks.
+The masks of `op`. Projectors of this package store them; the default is no masks.
 """
 projector_masks(op::AbstractCTOperator) = NO_MASKS
-projector_masks(op::AbstractProjector) = ProjectorMasks(image_geometry(op), geometry(op), nothing)
 
 """
     image_mask(op) -> Union{Nothing,AbstractArray{Bool}}
