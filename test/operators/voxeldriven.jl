@@ -3,12 +3,14 @@
 end
 
 @testitem "Voxel driven: operator interface" tags = [:voxeldriven] setup = [Projections] begin
+  using ImageGeoms
   using Adapt
-  image = ImageGeom(; dims=(8, 8, 6))
+  image = GridGeometry((8, 8, 6); center=(0, 0, 0))
   g = circular_cone_beam(; angles=range(0, 2pi, 9)[1:8], dso=25, dsd=50, nu=12, nv=9, du=1.0)
   op = VoxelDrivenProjector(image, g; eltype=Float64)
   @test size(op) == (12 * 9 * 8, 8 * 8 * 6) && datasize(op) == (12, 9, 8)
-  @test image_geometry(op) === image && geometry(op) isa ConeBeam{Float64} && op.scale === LineIntegralScale()
+  @test image_geometry(op) === image && projection_geometry(op) isa ConeBeam{Float64}
+  @test op.scale === LineIntegralScale()
   x = rand(8, 8, 6)
   @test same_projection(VoxelDrivenProjector, op * vec(x), vec(op * x))
   @test isapprox(subset(op, [2, 5]) * x, (op * x)[:, :, [2, 5]])
@@ -31,7 +33,7 @@ end
 # of the four cells sum to 1; times the cell area the sum is the mass).
 @testitem "Voxel driven: mass of a voxel" tags = [:voxeldriven] begin
   using CTOperators: project_point, VoxelGrid
-  image = ImageGeom(; dims=(7, 6, 5), deltas=(1.1, 0.9, 1.3), offsets=(0.3, -0.2, 0.1))
+  image = GridGeometry((7, 6, 5); spacing=(1.1, 0.9, 1.3), center=(-0.33, 0.18, -0.13))
   grid = VoxelGrid{Float64}(image)
   for g in (circular_cone_beam(; angles=[0.3], dso=30, dsd=60, nu=40, nv=30, du=0.8, dv=0.7),
             circular_cone_beam(; angles=[0.3], dso=30, dsd=60, nu=40, nv=30, du=0.8, dv=0.7, detector=:arc),
@@ -41,7 +43,7 @@ end
       x = zeros(7, 6, 5)
       x[q...] = 1
       p = grid.first .+ (collect(q) .- 1) .* grid.deltas
-      h = project_point(geometry(op), p, 1)
+      h = project_point(projection_geometry(op), p, 1)
       @test isapprox(sum(op * x), prod(abs.(grid.deltas)) * h.density; rtol=1e-12)
     end
   end
@@ -52,10 +54,11 @@ end
 # voxel-driven projection shows its known high-frequency artifacts (De Man & Basu 2004), but keeps
 # the total.
 @testitem "Voxel driven: ball" tags = [:voxeldriven] begin
+  using Tomograms: axiscoords
   using ImagePhantoms, LinearAlgebra
-  using ImageGeoms: axis
-  image = ImageGeom(; dims=(24, 24, 24), deltas=(1.0, 1.0, 1.0))
-  x = Float64.(phantom(axis(image, 1), axis(image, 2), axis(image, 3), [ellipsoid((0, 0, 0), (8, 8, 8), (0, 0, 0), 1.0)]))
+  image = GridGeometry((24, 24, 24); center=(0, 0, 0))
+  x = Float64.(phantom(axiscoords(image, 1), axiscoords(image, 2), axiscoords(image, 3),
+                       [ellipsoid((0, 0, 0), (8, 8, 8), (0, 0, 0), 1.0)]))
   rel(a, b) = norm(a - b) / norm(b)
   for detector in (:flat, :arc), du in (1.0, 2.0)
     g = circular_cone_beam(; angles=range(0, 2pi, 9)[1:8], dso=60, dsd=120, nu=round(Int, 128 / du),
@@ -73,10 +76,10 @@ end
 # A 2D image is a slab: in-plane geometries give the in-plane line integrals, with the total of the
 # distance-driven projection.
 @testitem "Voxel driven: 2D image" tags = [:voxeldriven] begin
+  using Tomograms: axiscoords
   using ImagePhantoms, LinearAlgebra
-  using ImageGeoms: axis
-  image = ImageGeom(; dims=(64, 64), deltas=(1.0, 1.0))
-  x = Float64.(phantom(axis(image, 1), axis(image, 2), [ellipse((3, -2), (20, 14), 0.3, 1.0)]))
+  image = GridGeometry((64, 64); center=(0, 0))
+  x = Float64.(phantom(axiscoords(image, 1), axiscoords(image, 2), [ellipse((3, -2), (20, 14), 0.3, 1.0)]))
   for g in (circular_cone_beam(; angles=range(0, 2pi, 37)[1:36], dso=120, dsd=240, nu=64, nv=1, du=2.0),
             parallel_beam(; angles=range(0, pi, 37)[1:36], nu=64, nv=1, du=1.0))
     yv = VoxelDrivenProjector(image, g; eltype=Float64) * x
@@ -92,16 +95,18 @@ end
 # distance-driven projector, which uses the same rule (row sums equal; the detector models differ
 # along u as above, measured 0.010 to 0.015).
 @testitem "Voxel driven: slab with several rows" tags = [:voxeldriven] begin
+  using Tomograms: axiscoords
   using ImagePhantoms, LinearAlgebra
-  using ImageGeoms: axis
-  for image in (ImageGeom(; dims=(64, 64), deltas=(1.0, 1.0)), ImageGeom(; dims=(64, 64, 1), deltas=(1.0, 1.0, 2.0)))
-    x = reshape(phantom(axis(image, 1), axis(image, 2), [ellipse((3, -2), (20, 14), 0.3, 1.0)]), image.dims)
+  for image in (GridGeometry((64, 64); center=(0, 0)),
+                GridGeometry((64, 64, 1); spacing=(1.0, 1.0, 2.0), center=(0, 0, 0)))
+    x = reshape(phantom(axiscoords(image, 1), axiscoords(image, 2), [ellipse((3, -2), (20, 14), 0.3, 1.0)]),
+                size(image))
     for detector in (:flat, :arc)
       g = circular_cone_beam(; angles=range(0, 2pi, 37)[1:36], dso=120, dsd=240, nu=64, nv=9, du=2.0, dv=1.0, detector)
       yv = VoxelDrivenProjector(image, g; eltype=Float64) * x
       yd = DistanceDrivenProjector(image, g; eltype=Float64) * x
       rows_v, rows_d = vec(sum(yv; dims=(1, 3))), vec(sum(yd; dims=(1, 3)))
-      @test count(>(0), rows_v) == (length(image.dims) == 2 ? 3 : 5) && iszero(rows_v[1:2]) && iszero(rows_v[8:9])
+      @test count(>(0), rows_v) == (length(size(image)) == 2 ? 3 : 5) && iszero(rows_v[1:2]) && iszero(rows_v[8:9])
       @test isapprox(rows_v, rows_d; rtol=1e-3)
       @test norm(yv - yd) / norm(yd) < 0.03
     end
@@ -123,7 +128,7 @@ end
   CTOperators.voxel_scale(s::PerViewScale, geometry, k, grid::VoxelGrid{T}, hit) where {T} = T(s.weights[k])
   CTOperators.subset(s::PerViewScale, views) = PerViewScale(s.weights[views])
 
-  image = ImageGeom(; dims=(8, 8, 6))
+  image = GridGeometry((8, 8, 6); center=(0, 0, 0))
   g = circular_cone_beam(; angles=range(0, 2pi, 9)[1:8], dso=25, dsd=50, nu=12, nv=9, du=1.0)
   x = rand(8, 8, 6)
   @test isapprox(VoxelDrivenProjector(image, g; eltype=Float64, scale=Doubled()) * x,
@@ -140,7 +145,7 @@ end
 # UnitScale: the weights are the bilinear weights alone, which sum to 1 per voxel and view inside
 # the detector.
 @testitem "Voxel driven: unit scale" tags = [:voxeldriven] begin
-  image = ImageGeom(; dims=(6, 6, 6))
+  image = GridGeometry((6, 6, 6); center=(0, 0, 0))
   g = circular_cone_beam(; angles=range(0, 2pi, 5)[1:4], dso=30, dsd=60, nu=40, nv=40, du=1.0)
   op = VoxelDrivenProjector(image, g; eltype=Float64, scale=UnitScale())
   @test all(isapprox.(colsums(op), 4; rtol=1e-12))
@@ -193,14 +198,15 @@ end
 # Runs of voxels give the projections of one voxel per thread, also for boxes that are no multiple
 # of the run (odd sizes, an image mask), with a ray mask, for 2D images and for every detector type.
 @testitem "Voxel driven: runs of voxels" tags = [:voxeldriven] setup = [Projections] begin
+  using ImageGeoms
   using LinearAlgebra, Random
   Random.seed!(4)
   cases = ((ImageGeom(MaskCircle(); dims=(13, 7, 5), deltas=(1.0, 1.1, 0.9)),
             circular_cone_beam(; angles=range(0, 2pi, 6)[1:5], dso=30, dsd=60, nu=17, nv=11, du=1.2)),
-           (ImageGeom(; dims=(13, 7, 5)),
+           (GridGeometry((13, 7, 5); center=(0, 0, 0)),
             circular_cone_beam(; angles=range(0, 2pi, 6)[1:5], dso=30, dsd=60, nu=17, nv=11, du=1.2, detector=:arc)),
-           (ImageGeom(; dims=(11, 9, 4)), parallel_beam(; angles=range(0, pi, 4), nu=17, nv=11, du=1.0)),
-           (ImageGeom(; dims=(21, 17)),
+           (GridGeometry((11, 9, 4); center=(0, 0, 0)), parallel_beam(; angles=range(0, pi, 4), nu=17, nv=11, du=1.0)),
+           (GridGeometry((21, 17); center=(0, 0)),
             circular_cone_beam(; angles=range(0, 2pi, 6)[1:5], dso=40, dsd=80, nu=31, nv=3, du=1.5)))
   for (image, g) in cases
     raymask = rand(datasize(g)...) .> 0.2

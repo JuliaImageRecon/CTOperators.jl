@@ -5,7 +5,7 @@
 @testsnippet MultiRayProblem begin
   using LinearAlgebra
   # a small volume, detector cells larger than the voxels
-  image = ImageGeom(; dims=(12, 10, 6), deltas=(1.0, 1.1, 0.9), offsets=(0.2, -0.1, 0.3))
+  image = GridGeometry((12, 10, 6); spacing=(1.0, 1.1, 0.9), center=(-0.2, 0.11, -0.27))
   cone(; nu=6, nv=3, du=2.6, dv=2.4) =
     circular_cone_beam(; angles=range(0, 2pi, 6)[1:5], dso=40, dsd=70, nu, nv, du, dv)
   parallel(; nu=6, nv=3, du=2.2, dv=2.0) = parallel_beam(; angles=range(0, pi, 6)[1:5], nu, nv, du, dv)
@@ -28,13 +28,13 @@ end
                          (parallel(), parallel(; nu=18, nv=6, du=2.2 / 3, dv=1.0))),
       P in (SiddonProjector, JosephProjector)
     op = P(image, MultiRay(coarse, RegularPoints(su, sv)); eltype=Float64)
-    x = rand(image.dims...)
+    x = rand(size(image)...)
     @test isapprox(op * x, block_mean(P(image, fine; eltype=Float64) * x, su, sv))
   end
 end
 
 @testitem "MultiRay: weights" tags = [:operators, :multiray] setup = [MultiRayProblem] begin
-  x = rand(image.dims...)
+  x = rand(size(image)...)
   for P in (SiddonProjector, JosephProjector)
     plain = P(image, cone(); eltype=Float64)
     # one point at the center (any weight) is the plain projector
@@ -57,11 +57,11 @@ end
       m = MultiRay(g, pts; weights=GaussianWeights(0.4))
       op = P(image, m; eltype=T, storage=arrayType)
       ref = P(image, m; eltype=Float64)
-      x, y = rand(image.dims...), rand(datasize(g)...)
+      x, y = rand(size(image)...), rand(datasize(g)...)
       # the same subrays on every device and in both precisions
       @test isapprox(Array(op * adapt(arrayType{T}, x)), ref * x; rtol=sqrt(eps(T)))
       @test isapprox(Array(adjoint(op) * adapt(arrayType{T}, y)), adjoint(ref) * y; rtol=sqrt(eps(T)))
-      xd, yd = adapt(arrayType{T}, rand(T, image.dims...)), adapt(arrayType{T}, rand(T, datasize(g)...))
+      xd, yd = adapt(arrayType{T}, rand(T, size(image)...)), adapt(arrayType{T}, rand(T, datasize(g)...))
       @test isapprox(sum(vec(op * xd) .* vec(yd)), sum(vec(xd) .* vec(adjoint(op) * yd)); rtol=100eps(T))
     end
   end
@@ -72,7 +72,7 @@ end
   g = cone()
   raymask = rand(datasize(g)...) .> 0.3
   op = JosephProjector(image, MultiRay(g, JitteredPoints(2; seed=9)); eltype=Float64, raymask)
-  x = rand(image.dims...)
+  x = rand(size(image)...)
   y = op * x
   # a subset of views gives the same rows (same random positions)
   @test isapprox(subset(op, [2, 4]) * x, y[:, :, [2, 4]])
@@ -88,14 +88,14 @@ end
 # along u only), for flat and arc detectors; 3D images keep offsets along v
 @testitem "MultiRay: 2D images" tags = [:operators, :multiray] setup = [MultiRayProblem] begin
   using CTOperators: subray, cell_ray, pixel_index, point_offset, InPlane, FullCell
-  image2 = ImageGeom(; dims=(24, 20), deltas=(1.0, 1.0))
+  image2 = GridGeometry((24, 20); center=(0, 0))
   fan(detector) =
     circular_cone_beam(; angles=range(0, 2pi, 9)[1:8], dso=40, dsd=70, nu=10, nv=1, du=3.0, dv=3.0, detector)
   pts = JitteredPoints(4, 1; seed=3)
   for g in (fan(:flat), fan(:arc), parallel_beam(; angles=range(0, pi, 9)[1:8], nu=10, nv=1, du=3.0, dv=3.0))
     m = MultiRay(g, pts)
-    s = geometry(SiddonProjector(image2, m; eltype=Float64))
-    @test s.span isa InPlane && geometry(SiddonProjector(image, m; eltype=Float64)).span isa FullCell
+    s = projection_geometry(SiddonProjector(image2, m; eltype=Float64))
+    @test s.span isa InPlane && projection_geometry(SiddonProjector(image, m; eltype=Float64)).span isa FullCell
     # every subray ends at its jittered position along u, in the row of the cell centers
     for i in 1:nrays(g), k in 1:4
       iu, iv, view = pixel_index(i, 10, 1)
@@ -108,7 +108,7 @@ end
   # in-plane subrays see the image like any ray in the plane
   x = rand(24, 20)
   for g in (fan(:flat), fan(:arc)), P in (SiddonProjector, JosephProjector)
-    s = geometry(P(image2, MultiRay(g, pts); eltype=Float64))
+    s = projection_geometry(P(image2, MultiRay(g, pts); eltype=Float64))
     rays = [subray(s, i, k) for k in 1:4, i in 1:nrays(g)]
     list = RayList(stack(vec([r[1] for r in rays])), stack(vec([r[2] for r in rays])); datasize=(4, nrays(g)))
     expected = reshape(sum(P(image2, list; eltype=Float64) * x; dims=1) ./ 4, datasize(g))
@@ -117,8 +117,8 @@ end
   # subcells along v would collapse onto the plane
   @test_throws ArgumentError SiddonProjector(image2, MultiRay(fan(:flat), RegularPoints(2, 2)))
   # a 3D image of one layer is treated like a 2D image
-  layer = ImageGeom(; dims=(24, 20, 1), deltas=(1.0, 1.0, 1.0))
-  @test geometry(SiddonProjector(layer, MultiRay(fan(:flat), pts))).span isa InPlane
+  layer = GridGeometry((24, 20, 1); center=(0, 0, 0))
+  @test projection_geometry(SiddonProjector(layer, MultiRay(fan(:flat), pts))).span isa InPlane
   @test isapprox(JosephProjector(layer, MultiRay(fan(:flat), pts); eltype=Float64) * reshape(x, 24, 20, 1),
                  JosephProjector(image2, MultiRay(fan(:flat), pts); eltype=Float64) * x)
 end
@@ -137,7 +137,7 @@ end
   g = cone()
   m = MultiRay(g, Cross{4}(0.25); weights=Linear())
   equal = MultiRay(g, Points([-0.25 0.0 0.25 0.0; 0.0 -0.25 0.0 0.25]))
-  x, y = rand(image.dims...), rand(datasize(g)...)
+  x, y = rand(size(image)...), rand(datasize(g)...)
   for P in (SiddonProjector, JosephProjector)
     op = P(image, m; eltype=Float64)
     # the weights are equal at equal distance from the center: the same as given points

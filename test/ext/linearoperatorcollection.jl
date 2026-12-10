@@ -4,6 +4,7 @@
 # ProdOp(WeightingOp(w), op). Other weighting operators keep the generic normal operator.
 
 @testitem "LinearOperatorCollection: fused normal operator" tags = [:operators, :gpu] setup = [Backends] begin
+  using ImageGeoms
   using Adapt, LinearAlgebra, LinearOperatorCollection, LinearOperators
   ext = Base.get_extension(CTOperators, :CTOperatorsLinearOperatorCollectionExt)
   image = ImageGeom(MaskCircle(); dims=(12, 10, 6), deltas=(1.0, 1.1, 0.9))
@@ -15,13 +16,13 @@
   for (P, geometry) in cases, arrayType in arrayTypes, T in floatTypes
     @testset "$P, $(nameof(typeof(geometry))), $arrayType{$T}" begin
       op = P(image, geometry; eltype=T, storage=arrayType, raymask)
-      x = adapt(arrayType{T}, rand(T, prod(image.dims)))
+      x = adapt(arrayType{T}, rand(T, prod(size(image))))
       w = adapt(arrayType{T}, rand(T, prod(datasize(g))))
       N, Nw = normalOperator(op), normalOperator(op, w)
       @test N isa ext.FusedNormalOp && Nw isa ext.FusedNormalOp && N isa LinearOperatorCollection.NormalOp
       @test isapprox(Array(N * x), Array(vec(adjoint(op) * (op * x))); rtol=sqrt(eps(T)))
       @test isapprox(Array(Nw * x), Array(vec(adjoint(op) * (w .* vec(op * x)))); rtol=sqrt(eps(T)))
-      @test LinearOperators.storage_type(N) == typeof(x) && size(N) == (prod(image.dims), prod(image.dims))
+      @test LinearOperators.storage_type(N) == typeof(x) && size(N) == (prod(size(image)), prod(size(image)))
       # with real weights Hermitian and symmetric: the adjoint and the transpose are the operator
       @test ishermitian(N) && issymmetric(N) && ishermitian(Nw) && issymmetric(Nw)
       @test isapprox(Array(adjoint(Nw) * x), Array(Nw * x); rtol=sqrt(eps(T)))
@@ -35,7 +36,7 @@
   # the voxel-driven projector has no fused normal operator (a thread owns a voxel, not a data
   # element): the generic one, with the same result
   vd = VoxelDrivenProjector(image, g; eltype=Float64, raymask)
-  x, w = rand(prod(image.dims)), rand(prod(datasize(g)))
+  x, w = rand(prod(size(image))), rand(prod(datasize(g)))
   Nv = normalOperator(vd, w)
   @test !(Nv isa ext.FusedNormalOp)
   @test isapprox(Nv * x, vec(adjoint(vd) * (w .* vec(vd * x))); rtol=1e-10)
@@ -43,5 +44,5 @@
   op = SiddonProjector(image, g)
   W = opEye(Float32, prod(datasize(g)); S=Vector{Float32})
   @test !(normalOperator(op, W) isa ext.FusedNormalOp)
-  @test_throws DimensionMismatch normalOperator(op, rand(Float32, 3)) * rand(Float32, prod(image.dims))
+  @test_throws DimensionMismatch normalOperator(op, rand(Float32, 3)) * rand(Float32, prod(size(image)))
 end

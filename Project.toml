@@ -7,19 +7,21 @@ authors = ["Niklas Hackelberg <nHackel@users.noreply.github.com> and contributor
 Adapt = "79e6a3ab-5dfb-504d-930d-738a2a938a0e"
 Atomix = "a9b6321e-bd34-4604-b9c9-b65b8de01458"
 FFTL = "b53ef638-a7f0-46a4-97a9-16ee08a896af"
-ImageGeoms = "9ee76f2b-840d-4475-b6d6-e485c9297852"
 KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
+Tomograms = "a558cd07-c343-4fc3-8cfc-66b31d775242"
 
 [weakdeps]
 ChainRulesCore = "d360d2e6-b24c-11e9-a2a3-2a2ae2dbcce4"
+ImageGeoms = "9ee76f2b-840d-4475-b6d6-e485c9297852"
 LinearOperatorCollection = "a4a2c56f-fead-462a-a3ab-85921a5f2575"
 LinearOperators = "5c8ed15e-5a4c-59e4-a42b-c7e8811fb125"
 Sinograms = "02a14def-c6e6-4ab0-b2df-0ab64bc8cdd7"
 
 [extensions]
 CTOperatorsChainRulesCoreExt = "ChainRulesCore"
+CTOperatorsImageGeomsExt = "ImageGeoms"
 CTOperatorsLinearOperatorCollectionExt = ["LinearOperatorCollection", "LinearOperators"]
 CTOperatorsLinearOperatorsExt = "LinearOperators"
 CTOperatorsSinogramsExt = "Sinograms"
@@ -43,6 +45,7 @@ Sinograms = "0.5"
 StaticArrays = "1"
 Test = "1"
 TestItemRunner = "1"
+Tomograms = "0.2"
 julia = "1.12"
 
 [extras]
@@ -56,4 +59,4 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 TestItemRunner = "f8b46487-2199-4994-9208-9a1283c18c0a"
 
 [targets]
-test = ["Aqua", "BFloat16s", "ChainRulesCore", "ChainRulesTestUtils", "ImagePhantoms", "LinearOperatorCollection", "LinearOperators", "Random", "Sinograms", "Test", "TestItemRunner"]
+test = ["Aqua", "BFloat16s", "ChainRulesCore", "ChainRulesTestUtils", "ImageGeoms", "ImagePhantoms", "LinearOperatorCollection", "LinearOperators", "Random", "Sinograms", "Test", "TestItemRunner"]

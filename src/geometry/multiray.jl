@@ -326,13 +326,13 @@ end
 
 # subcells along v would all fall onto v = 0 and trace the same rays several times
 """
-    one_layer(image::ImageGeom)
+    one_layer(image::GridGeometry)
 
 Whether `image` has one layer of voxels along `z`: a 2D image, or a 3D image with `nz = 1`. The rays
 of a cell stay in its plane: Joseph's method weights rays away from the center of the layer down, and
 a tilted ray may leave the layer.
 """
-one_layer(image::ImageGeom) = length(image.dims) == 2 || image.dims[3] == 1
+one_layer(image::GridGeometry) = ndims(image) == 2 || size(image, 3) == 1
 
 check_in_plane(p::Union{RegularPoints,JitteredPoints}) =
   p.sv == 1 || throw(ArgumentError("an image with one layer of voxels needs one row of rays: use $(nameof(typeof(p)))(su, 1)"))

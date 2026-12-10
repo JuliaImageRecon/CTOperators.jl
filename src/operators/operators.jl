@@ -1,12 +1,13 @@
 """
     AbstractProjector{T,G<:AbstractProjectionGeometry} <: AbstractCTOperator{T}
 
-Supertype of the projectors of this package: operators between an image on an `ImageGeom` and
-projection data of a geometry of type `G` (stored with its arrays on the device).
+Supertype of the projectors of this package: operators between an image on a grid (a
+`GridGeometry` of Tomograms.jl) and projection data of a geometry of type `G` (stored with its
+arrays on the device).
 
 Interface:
 
-* `geometry(op)::G`, `image_geometry(op)::ImageGeom`
+* `projection_geometry(op)::G`, `image_geometry(op)::GridGeometry`
 * `similar_projector(op, geometry)`: the same kind of projector, with the same image geometry and
   options, for another geometry (used by `subset` and `adapt`); a projector that stores a ray mask
   also accepts the keyword `raymask` (default `ray_mask(op)`)
@@ -15,16 +16,10 @@ Interface:
 abstract type AbstractProjector{T,G<:AbstractProjectionGeometry} <: AbstractCTOperator{T} end
 
 """
-    geometry(op::AbstractProjector)
+    image_geometry(op)
 
-The projection geometry of `op`, with its arrays on the device of the operator.
-"""
-function geometry end
-
-"""
-    image_geometry(op::AbstractProjector)
-
-The `ImageGeom` the operator was built for.
+The grid of the image of `op`, a 2D or 3D `GridGeometry` of Tomograms.jl, as given when `op` was
+built.
 """
 function image_geometry end
 
@@ -55,7 +50,7 @@ function backward! end
 """
     imagesize(op)
 
-Size of the operator's input: the image for a projector (2D or 3D, as its `ImageGeom`), the
+Size of the operator's input: the image for a projector (2D or 3D, as its image grid), the
 projection data for its adjoint.
 """
 function imagesize end
@@ -136,9 +131,9 @@ colsums(op::AbstractCTOperator) = rowsums(adjoint(op))
 
 ## AbstractProjector: through the geometry
 
-datasize(op::AbstractProjector) = datasize(geometry(op))
-imagesize(op::AbstractProjector) = image_geometry(op).dims
-KA.get_backend(op::AbstractProjector) = KA.get_backend(storage_array(geometry(op)))
+datasize(op::AbstractProjector) = datasize(projection_geometry(op))
+imagesize(op::AbstractProjector) = size(image_geometry(op))
+KA.get_backend(op::AbstractProjector) = KA.get_backend(storage_array(projection_geometry(op)))
 
 """
     subset(op::AbstractProjector, views)
@@ -148,12 +143,12 @@ a vector or range of view indices), for ordered-subset methods. It shares the im
 views of its ray mask.
 """
 function subset(op::AbstractProjector{T,<:Union{AbstractDetectorGeometry,MultiRay}}, views) where {T}
-  g = subset(geometry(op), views)
+  g = subset(projection_geometry(op), views)
   rays = ray_mask(op)
   isnothing(rays) ? similar_projector(op, g) : similar_projector(op, g; raymask=Array(rays)[:, :, views])
 end
 
-Adapt.adapt_structure(to, op::AbstractProjector) = similar_projector(op, adapt(to, geometry(op)))
+Adapt.adapt_structure(to, op::AbstractProjector) = similar_projector(op, adapt(to, projection_geometry(op)))
 
 """
     device_geometry(geometry, T, storage)

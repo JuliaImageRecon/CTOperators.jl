@@ -10,7 +10,7 @@
 
   const PROJECTORS = (SiddonProjector, JosephProjector, DistanceDrivenProjector, VoxelDrivenProjector)
 
-  device_problem() = (ImageGeom(; dims=(8, 7, 6), deltas=(1.0, 1.25, 0.8), offsets=(0.37, 0.11, -0.23)),
+  device_problem() = (GridGeometry((8, 7, 6); spacing=(1.0, 1.25, 0.8), center=(-0.37, -0.1375, 0.184)),
                       helical_cone_beam(; angles=range(0, 3pi, 7), pitch=4, dso=30, dsd=60, nu=13, nv=9,
                                         du=1.17, dv=0.93))
 
@@ -26,7 +26,7 @@ end
       ref = P(image, g; eltype=Float64)
       x, y = rand(imagesize(ref)...), rand(datasize(ref)...)
       xd, yd = adapt(arrayType{T}, x), adapt(arrayType{T}, y)
-      @test eltype(op) == T && on_device(storage_array(geometry(op)), arrayType)
+      @test eltype(op) == T && on_device(storage_array(projection_geometry(op)), arrayType)
 
       # shaped arrays in, shaped arrays out; vectors in, vectors out; on the device, in T
       fx = op * xd
@@ -52,7 +52,7 @@ end
       # subsets of views, of the device operator
       views = [2, 5, 6]
       sub = subset(op, views)
-      @test on_device(storage_array(geometry(sub)), arrayType)
+      @test on_device(storage_array(projection_geometry(sub)), arrayType)
       @test agree(sub * xd, (ref * x)[:, :, views], T)
     end
   end
@@ -68,16 +68,16 @@ end
       x = rand(imagesize(ref)...)
 
       dev = adapt(arrayType, cpu)                     # to the device, element type kept
-      @test dev isa P && eltype(dev) == T && on_device(storage_array(geometry(dev)), arrayType)
+      @test dev isa P && eltype(dev) == T && on_device(storage_array(projection_geometry(dev)), arrayType)
       @test image_geometry(dev) === image
       @test agree(dev * adapt(arrayType{T}, x), ref * x, T)
 
       back = adapt(Array, dev)                        # and back to the CPU
-      @test back isa P && eltype(back) == T && storage_array(geometry(back)) isa Array{T}
+      @test back isa P && eltype(back) == T && storage_array(projection_geometry(back)) isa Array{T}
       @test agree(back * T.(x), ref * x, T)
 
       conv = adapt(arrayType{T}, ref)                 # from Float64 on the CPU to T on the device
-      @test eltype(conv) == T && on_device(storage_array(geometry(conv)), arrayType)
+      @test eltype(conv) == T && on_device(storage_array(projection_geometry(conv)), arrayType)
       @test agree(conv * adapt(arrayType{T}, x), ref * x, T)
     end
   end
@@ -89,12 +89,12 @@ end
 # test "Float32 rays entering on planes", here per device and for every projector). Single-ray
 # errors are invisible in the norm over all rays, so the test takes the maximum.
 @testitem "device: Float32 rays entering on planes" tags = [:operators, :gpu] setup = [Backends, DeviceProblem] begin
-  using ImageGeoms: axis
+  using Tomograms: axiscoords
   using Random
   Random.seed!(1)
-  image = ImageGeom(; dims=(64, 128, 128), offsets=(0.37, 0.11, -0.23))
-  planes(d) = axis(image, d)[1:end-1] .+ 0.5
-  xmin = axis(image, 1)[1] - 0.5
+  image = GridGeometry((64, 128, 128); center=(-0.375, -0.125, 0.25))   # planes exact in Float32
+  planes(d) = axiscoords(image, d)[1:end-1] .+ 0.5
+  xmin = axiscoords(image, 1)[1] - 0.5
   nr = 2000
   starts = zeros(3, nr); ends = zeros(3, nr)
   for r in 1:nr
@@ -144,11 +144,11 @@ end
     backend = KA.get_backend(adapt(arrayType, zeros(1)))
     gpu = !(backend isa KA.CPU)
     op = JosephProjector(image, g; storage=arrayType)
-    @test settings(op, nothing, geometry(op), backend) == (gpu ? (64, (8, 8)) : (nothing, ()))
+    @test settings(op, nothing, projection_geometry(op), backend) == (gpu ? (64, (8, 8)) : (nothing, ()))
     rays = JosephProjector(image, RayList(g); storage=arrayType)
-    @test settings(rays, nothing, geometry(rays), backend) == (nothing, ())
+    @test settings(rays, nothing, projection_geometry(rays), backend) == (nothing, ())
     vop = VoxelDrivenProjector(image, g; storage=arrayType)
-    @test settings(vop, nothing, geometry(vop), backend) == (nothing, gpu ? (2,) : (8,))
+    @test settings(vop, nothing, projection_geometry(vop), backend) == (nothing, gpu ? (2,) : (8,))
     x, y = rand(imagesize(JosephProjector(image, g))...), rand(datasize(g)...)
     for P in PROJECTORS
       ref = P(image, g; eltype=Float64)
@@ -161,6 +161,33 @@ end
       op = P(image, g; eltype=Float32, storage=arrayType, launch=big)
       @test_throws ArgumentError op * adapt(arrayType{Float32}, x)
       @test_throws ArgumentError adjoint(op) * adapt(arrayType{Float32}, y)
+    end
+  end
+end
+
+# The element type of the image grid does not matter: the operators convert the grid to their own
+# element type. A grid whose numbers are exact in Float32 gives the same operator from a Float32 and
+# a Float64 grid: equal forward projections (bitwise for the ray-driven projectors, see
+# `same_projection`) and back projections up to the order of the atomic additions. A grid whose
+# numbers are not exact in Float32 is a slightly different grid in Float32: equal to Float32
+# accuracy.
+@testitem "device: element type of the image grid" tags = [:operators, :gpu] setup = [Backends, DeviceProblem, Projections] begin
+  g = helical_cone_beam(; angles=range(0, 3pi, 7), pitch=4, dso=30, dsd=60, nu=13, nv=9, du=1.17, dv=0.93)
+  grid(G, center) = GridGeometry((8, 7, 6); spacing=G.((1.0, 1.25, 0.75)), center=G.(center))
+  for P in PROJECTORS, arrayType in arrayTypes, T in floatTypes
+    @testset "$P, $arrayType{$T}" begin
+      exact = (-0.375, -0.125, 0.25)
+      op32, op64 = (P(grid(G, exact), g; eltype=T, storage=arrayType) for G in (Float32, Float64))
+      @test eltype(image_geometry(op32)) == Float32 && eltype(op32) == T
+      x = adapt(arrayType, rand(T, imagesize(op64)...))
+      y = adapt(arrayType, rand(T, datasize(op64)...))
+      @test same_projection(P, Array(op32 * x), Array(op64 * x))
+      @test isapprox(Array(adjoint(op32) * y), Array(adjoint(op64) * y); rtol=sqrt(eps(T)))
+
+      rounded = (-0.37, -0.1375, 0.184)
+      op32, op64 = (P(grid(G, rounded), g; eltype=T, storage=arrayType) for G in (Float32, Float64))
+      @test agree(op32 * x, Array(op64 * x), Float32)
+      @test agree(adjoint(op32) * y, Array(adjoint(op64) * y), Float32)
     end
   end
 end

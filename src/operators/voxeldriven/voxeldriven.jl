@@ -66,7 +66,8 @@ function voxel_scale end
 end
 
 """
-    VoxelDrivenProjector(image::ImageGeom, geometry; scale=LineIntegralScale(), eltype=Float32, storage=Array, launch=nothing, raymask=nothing)
+    VoxelDrivenProjector(image::GridGeometry, geometry; imagemask=nothing, scale=LineIntegralScale(),
+                         eltype=Float32, storage=Array, launch=nothing, raymask=nothing)
 
 Projector with the voxel-driven method (the pixel-driven method of De Man & Basu 2004): in every
 view, the center of each voxel is projected from the source (along the direction for parallel
@@ -104,14 +105,14 @@ Keywords:
   (`true`). It is stored as `Bool` on the device of the operator. Masked data elements give 0 in
   the forward projection and contribute nothing to the back projection.
 
-The mask of `image` (e.g. `ImageGeom(MaskCircle(); dims, deltas)`, the circular field of view)
-selects the voxels: voxels outside count as 0 in the forward projection and get 0 in the back
+The image mask `imagemask` (`nothing`, or an array of the image size on any device, e.g. the
+circular field of view) selects the voxels: voxels outside count as 0 in the forward projection and get 0 in the back
 projection; the threads cover the bounding box of the mask. See [Use Masks](@ref).
 
 # Example
 
 ```julia
-image = ImageGeom(; dims=(128, 128, 64), deltas=(1, 1, 1))
+image = GridGeometry((128, 128, 64); center=(0, 0, 0))   # Tomograms.jl
 geometry = circular_cone_beam(; angles=range(0, 2pi, 361)[1:360], dso=500, dsd=1000,
                               nu=256, nv=128, du=1, dv=1)
 op = VoxelDrivenProjector(image, geometry)
@@ -126,7 +127,7 @@ References:
 * W. Zhuang, S. S. Gopal, T. J. Hebert, "Numerical evaluation of methods for computing tomographic
   projections", IEEE Trans. Nucl. Sci. 41(4), 1660–1665, 1994.
 """
-struct VoxelDrivenProjector{T,G<:AbstractDetectorGeometry{T},Q,B<:KA.Backend,I<:ImageGeom,L<:Union{Nothing,LaunchConfig},M<:ProjectorMasks,V<:VoxelGrid{T},S<:AbstractVoxelScale} <: AbstractProjector{T,G}
+struct VoxelDrivenProjector{T,G<:AbstractDetectorGeometry{T},Q,B<:KA.Backend,I<:GridGeometry,L<:Union{Nothing,LaunchConfig},M<:ProjectorMasks,V<:VoxelGrid{T},S<:AbstractVoxelScale} <: AbstractProjector{T,G}
   image::I
   grid::V
   geometry::G
@@ -137,47 +138,51 @@ struct VoxelDrivenProjector{T,G<:AbstractDetectorGeometry{T},Q,B<:KA.Backend,I<:
   scale::S
 end
 
-function VoxelDrivenProjector(image::ImageGeom, geometry::AbstractDetectorGeometry; scale::AbstractVoxelScale=LineIntegralScale(),
+function VoxelDrivenProjector(image::GridGeometry, geometry::AbstractDetectorGeometry; imagemask=nothing,
+                              scale::AbstractVoxelScale=LineIntegralScale(),
                               eltype::Type{T}=Float32, storage=Array, launch::Union{Nothing,LaunchConfig}=nothing,
                               raymask=nothing) where {T<:AbstractFloat}
-  voxel_driven_projector(image, device_geometry(geometry, T, storage), launch, raymask, scale)
+  voxel_driven_projector(image, device_geometry(geometry, T, storage), launch, imagemask, raymask, scale)
 end
 
-VoxelDrivenProjector(image::ImageGeom, geometry::MultiRay; kwargs...) =
+VoxelDrivenProjector(image::GridGeometry, geometry::MultiRay; kwargs...) =
   throw(ArgumentError("VoxelDrivenProjector projects voxels onto the detector; it takes the geometry of the " *
                       "MultiRay, not the MultiRay"))
 
-VoxelDrivenProjector(image::ImageGeom, geometry::AbstractProjectionGeometry; kwargs...) =
+VoxelDrivenProjector(image::GridGeometry, geometry::AbstractProjectionGeometry; kwargs...) =
   throw(ArgumentError("VoxelDrivenProjector needs a detector: a ConeBeam, ArcConeBeam or ParallelBeam, " *
                       "not a $(nameof(typeof(geometry)))"))
 
-VoxelDrivenProjector(image::ImageGeom, geometry; kwargs...) =
+VoxelDrivenProjector(image::GridGeometry, geometry; kwargs...) =
   VoxelDrivenProjector(image, projection_geometry(geometry); kwargs...)
 
 # from a geometry already in the operator's element type and on its device
-function voxel_driven_projector(image::ImageGeom, geometry::AbstractDetectorGeometry{T}, launch, raymask, scale) where {T}
+function voxel_driven_projector(image::GridGeometry, geometry::AbstractDetectorGeometry{T}, launch, imagemask, raymask,
+                                scale) where {T}
   check_layout(launch, "VoxelDrivenProjector", (0, 1), "() or (R,), runs of R voxels along x")
   backend = KA.get_backend(storage_array(geometry))
-  VoxelDrivenProjector(image, VoxelGrid{T}(image), geometry, point_projection(geometry, backend), backend, launch,
-                       ProjectorMasks(image, geometry, raymask), scale)
+  VoxelDrivenProjector(image, VoxelGrid{T}(image, imagemask), geometry, point_projection(geometry, backend), backend,
+                       launch, ProjectorMasks(image, geometry, imagemask, raymask), scale)
 end
 
-geometry(op::VoxelDrivenProjector) = op.geometry
+projection_geometry(op::VoxelDrivenProjector) = op.geometry
 image_geometry(op::VoxelDrivenProjector) = op.image
 similar_projector(op::VoxelDrivenProjector, geometry::AbstractDetectorGeometry; raymask=ray_mask(op)) =
-  voxel_driven_projector(op.image, geometry, op.launch, raymask, op.scale)
+  voxel_driven_projector(op.image, geometry, op.launch, image_mask(op), raymask, op.scale)
 projector_masks(op::VoxelDrivenProjector) = op.masks
 handles_raymask(::VoxelDrivenProjector) = true
 KA.get_backend(op::VoxelDrivenProjector) = op.backend
 
 # as for all projectors, with the scale moved and subset along
 Adapt.adapt_structure(to, op::VoxelDrivenProjector) =
-  voxel_driven_projector(op.image, adapt(to, geometry(op)), op.launch, ray_mask(op), adapt(to, op.scale))
+  voxel_driven_projector(op.image, adapt(to, projection_geometry(op)), op.launch, image_mask(op), ray_mask(op),
+                         adapt(to, op.scale))
 
 function subset(op::VoxelDrivenProjector, views)
   rays = ray_mask(op)
   raymask = isnothing(rays) ? nothing : Array(rays)[:, :, views]
-  voxel_driven_projector(op.image, subset(geometry(op), views), op.launch, raymask, subset(op.scale, views))
+  voxel_driven_projector(op.image, subset(projection_geometry(op), views), op.launch, image_mask(op), raymask,
+                         subset(op.scale, views))
 end
 
 function forward!(y, op::VoxelDrivenProjector, x)

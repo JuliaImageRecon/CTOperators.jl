@@ -14,7 +14,7 @@ Interface:
 
 Geometries are moved to another device and converted to another element type with `adapt` of
 Adapt.jl (`using Adapt`), e.g. `adapt(CuArray{Float32}, g)`. Lengths have no fixed unit; they must
-be in the unit of the `ImageGeom` they are used with.
+be in the unit of the image grid they are used with.
 """
 abstract type AbstractProjectionGeometry{T} end
 
@@ -189,11 +189,15 @@ check_detector(nu, nv) = nu > 0 && nv > 0 || throw(ArgumentError("detector size 
 
 """
     projection_geometry(g)
+    projection_geometry(op)
 
 The projection geometry of CTOperators.jl that describes `g`: `g` itself for the geometries of
 this package; package extensions convert the geometries of other packages, e.g. those of
 Sinograms.jl (`SinoPar`, `SinoFanFlat`, `SinoFanArc`, `CtPar`, `CtFanFlat`, `CtFanArc`). The
 projectors call it, so they accept these geometries directly.
+
+For a projector or an [`FDK`](@ref) plan `op`: the projection geometry of `op`, with its arrays on
+the device of the operator.
 """
 projection_geometry(g::AbstractProjectionGeometry) = g
 

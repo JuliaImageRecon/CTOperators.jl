@@ -161,13 +161,14 @@ end
 function launch_voxels!(kernel, op::VoxelDrivenProjector, out, in)
   box = voxel_box(op.grid)
   backend = KA.get_backend(op)
-  layout = launch_layout(op, op.launch, geometry(op), backend)
+  layout = launch_layout(op, op.launch, projection_geometry(op), backend)
   wg = launch_workgroupsize(op, op.launch, layout, backend)
   run = Val(voxels_per_thread(layout))
   n = Int(run_count(box, run))
   n == 0 && return out
   k = isnothing(wg) ? kernel(backend) : kernel(backend, wg)
-  k(out, in, op.grid, geometry(op), op.projection, box, ray_mask(op), op.scale, run, Val(op.grid.dims[3] == 1); ndrange=n)
+  k(out, in, op.grid, projection_geometry(op), op.projection, box, ray_mask(op), op.scale, run,
+    Val(op.grid.dims[3] == 1); ndrange=n)
   out
 end
 

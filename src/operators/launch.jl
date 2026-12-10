@@ -126,7 +126,7 @@ end
 # arguments `args...` of a kernel are passed after `raymask`, in order (positional, as kernels of
 # KernelAbstractions.jl take no keywords).
 function launch_rays!(kernel, op, out, in, args...)
-  g = geometry(op)
+  g = projection_geometry(op)
   nrays(g) == 0 && return out
   backend = KA.get_backend(op)
   layout = launch_layout(op, op.launch, g, backend)

@@ -1,5 +1,6 @@
 """
-    JosephProjector(image::ImageGeom, geometry; eltype=Float32, storage=Array, launch=nothing, raymask=nothing)
+    JosephProjector(image::GridGeometry, geometry; imagemask=nothing, eltype=Float32, storage=Array,
+                    launch=nothing, raymask=nothing)
 
 Projector with Joseph's method (Joseph 1982): the image is interpolated bilinearly within each
 layer of voxels perpendicular to the axis the ray runs most along (its principal axis), and the
@@ -30,14 +31,14 @@ Keywords:
   as `Bool` on the device of the operator. Masked data elements give 0 in the forward projection and
   contribute nothing to the back projection.
 
-The mask of `image` (e.g. `ImageGeom(MaskCircle(); dims, deltas)`, the circular field of view)
-selects the voxels: voxels outside count as 0 in the forward projection and get 0 in the back
+The image mask `imagemask` (`nothing`, or an array of the image size on any device, e.g. the
+circular field of view) selects the voxels: voxels outside count as 0 in the forward projection and get 0 in the back
 projection, and the rays are only traced through the bounding box of the image mask. See [Use Masks](@ref).
 
 # Example
 
 ```julia
-image = ImageGeom(; dims=(128, 128, 64), deltas=(1, 1, 1))
+image = GridGeometry((128, 128, 64); center=(0, 0, 0))   # Tomograms.jl
 geometry = circular_cone_beam(; angles=range(0, 2pi, 361)[1:360], dso=500, dsd=1000,
                               nu=256, nv=128, du=1, dv=1)
 op = JosephProjector(image, geometry)
@@ -50,7 +51,7 @@ Reference:
 * P. M. Joseph, "An improved algorithm for reprojecting rays through pixel images", IEEE Trans.
   Med. Imaging 1(3), 192–196, 1982.
 """
-struct JosephProjector{T,G<:AbstractProjectionGeometry{T},B<:KA.Backend,I<:ImageGeom,L<:Union{Nothing,LaunchConfig},M<:ProjectorMasks,V<:VoxelGrid{T}} <: AbstractProjector{T,G}
+struct JosephProjector{T,G<:AbstractProjectionGeometry{T},B<:KA.Backend,I<:GridGeometry,L<:Union{Nothing,LaunchConfig},M<:ProjectorMasks,V<:VoxelGrid{T}} <: AbstractProjector{T,G}
   image::I
   grid::V
   geometry::G
@@ -59,27 +60,30 @@ struct JosephProjector{T,G<:AbstractProjectionGeometry{T},B<:KA.Backend,I<:Image
   masks::M
 end
 
-function JosephProjector(image::ImageGeom, geometry::AbstractProjectionGeometry; eltype::Type{T}=Float32,
-                         storage=Array, launch::Union{Nothing,LaunchConfig}=nothing, raymask=nothing) where {T<:AbstractFloat}
-  joseph_projector(image, device_geometry(geometry, T, storage), launch, raymask)
+function JosephProjector(image::GridGeometry, geometry::AbstractProjectionGeometry; imagemask=nothing,
+                         eltype::Type{T}=Float32, storage=Array, launch::Union{Nothing,LaunchConfig}=nothing,
+                         raymask=nothing) where {T<:AbstractFloat}
+  joseph_projector(image, device_geometry(geometry, T, storage), launch, imagemask, raymask)
 end
 
-JosephProjector(image::ImageGeom, geometry; kwargs...) =
+JosephProjector(image::GridGeometry, geometry; kwargs...) =
   JosephProjector(image, projection_geometry(geometry); kwargs...)
 
 # from a geometry already in the operator's element type and on its device; for images of one layer
 # the rays of a MultiRay stay in the image plane
-function joseph_projector(image::ImageGeom, geometry::AbstractProjectionGeometry{T}, launch, raymask) where {T}
+function joseph_projector(image::GridGeometry, geometry::AbstractProjectionGeometry{T}, launch, imagemask,
+                          raymask) where {T}
   check_ray_layout(launch, "JosephProjector")
   g = one_layer(image) ? in_plane(geometry) : geometry
   backend = KA.get_backend(storage_array(g))
-  JosephProjector(image, VoxelGrid{T}(image), g, backend, launch, ProjectorMasks(image, g, raymask))
+  JosephProjector(image, VoxelGrid{T}(image, imagemask), g, backend, launch,
+                  ProjectorMasks(image, g, imagemask, raymask))
 end
 
-geometry(op::JosephProjector) = op.geometry
+projection_geometry(op::JosephProjector) = op.geometry
 image_geometry(op::JosephProjector) = op.image
 similar_projector(op::JosephProjector, geometry::AbstractProjectionGeometry; raymask=ray_mask(op)) =
-  joseph_projector(op.image, geometry, op.launch, raymask)
+  joseph_projector(op.image, geometry, op.launch, image_mask(op), raymask)
 projector_masks(op::JosephProjector) = op.masks
 handles_raymask(::JosephProjector) = true
 KA.get_backend(op::JosephProjector) = op.backend
