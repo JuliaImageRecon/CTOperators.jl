@@ -160,7 +160,7 @@ end
   using CTOperators: KA, point_projection, project_point, view_run, run_hit
   using StaticArrays, Random
   Random.seed!(3)
-  m(cols...) = reduce(hcat, cols)
+  m(cols...) = hcat(cols...)
   tilted = ConeBeam(m([-30.0, 0, 5], [-28, 3, 4]), m([30.0, 2, -1], [31, -1, 0]), m([0.1, 1.0, 0.2], [0.2, 0.9, -0.1]),
                     m([0.05, -0.1, 0.9], [0.0, 0.1, 1.1]); nu=20, nv=15)
   oblique = ParallelBeam(m([1.0, 0.2, 0.3], [0.8, -0.5, 0.1]), m([20.0, 1, 0], [-3, 18, 2]),

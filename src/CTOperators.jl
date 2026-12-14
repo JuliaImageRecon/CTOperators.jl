@@ -5,6 +5,7 @@ using StaticArrays
 using Adapt
 using KernelAbstractions
 using Atomix
+using Compat: @compat
 import FFTL
 using Tomograms: Tomograms, GridGeometry, spacing, voxelsize
 const KA = KernelAbstractions
@@ -23,11 +24,11 @@ export image_geometry, imagesize, rowsums, colsums
 export FDK, AbstractRedundancy, FullScan, ParkerWeights, ArrayRedundancy
 
 # not exported, but part of the interface: for projectors, geometries and strategies of other packages
-public forward!, backward!, similar_projector, storage_array, device_geometry
-public point_offset, random_pair, points_eltype, subray_weight, weights_eltype
-public trace_element, in_plane, one_layer, cell_ray, project_point, DetectorHit, voxel_scale, is_masked, visit, Gather, Scatter, to_index, clip, VoxelGrid, index_type
-public CircularScan, redundancy_weights, redundancy_weight, fdk
-public image_mask, ray_mask, handles_raymask, projector_masks, ProjectorMasks
+@compat public forward!, backward!, similar_projector, storage_array, device_geometry
+@compat public point_offset, random_pair, points_eltype, subray_weight, weights_eltype
+@compat public trace_element, in_plane, one_layer, cell_ray, project_point, DetectorHit, voxel_scale, is_masked, visit, Gather, Scatter, to_index, clip, VoxelGrid, index_type
+@compat public CircularScan, redundancy_weights, redundancy_weight, fdk
+@compat public image_mask, ray_mask, handles_raymask, projector_masks, ProjectorMasks
 
 """
     AbstractCTOperator{T}
