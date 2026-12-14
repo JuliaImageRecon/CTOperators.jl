@@ -8,12 +8,14 @@
 # and trace rays only through the bounding box of the image mask. [Masks](@ref) explains what
 # happens inside.
 
-using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, CairoMakie
+using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, LinearAlgebra, CairoMakie
 using Tomograms: axiscoords
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "tutorial_figures.jl")) #hide
+nothing #hide
 
 # The examples use the 2D Shepp-Logan phantom on 128 × 128 pixels and a parallel-beam scan with 180
-# views, reconstructed with 30 CGNR iterations:
+# views, reconstructed with 30 CGNR iterations; `relerr` is the relative error
+# ``\|x - x_\text{true}\| / \|x_\text{true}\|``:
 
 n = 128
 image = GridGeometry((n, n); center=(0, 0))
@@ -24,7 +26,8 @@ geometry = parallel_beam(; angles=range(0, pi, 181)[1:180], nu=192, nv=1, du=1.0
 function reconstruct(op, y)
   solver = createLinearSolver(CGNR, op; AHA=normalOperator(op), iterations=30)
   reshape(solve!(solver, vec(y)), n, n)
-end;
+end
+relerr(x) = round(norm(x - x_true) / norm(x_true); digits=3);
 
 # ## The circular field of view
 #
@@ -37,8 +40,12 @@ op = JosephProjector(image, geometry; imagemask=circle)
 x = reconstruct(op, op * x_true);
 
 # The reconstruction is zero outside the circle. The phantom lies inside it, so the data are the same
-# as without the mask, but fewer voxels are unknown: after 30 iterations the error is 0.062 with the
-# mask and 0.075 without it.
+# as without the mask, but fewer voxels are unknown. The errors with and without the mask:
+
+op_full = JosephProjector(image, geometry)
+relerr(x), relerr(reconstruct(op_full, op * x_true))
+
+# The image mask and the reconstruction with it, in the color window 0 to 0.4:
 
 fig = images_figure([("image mask", Float32.(circle), (0, 1)), ("reconstruction", x)]; #hide
                     colorrange=(0, 0.4)) #hide
@@ -79,8 +86,8 @@ nothing #hide
 # ![Defective detector cells, without and with the ray mask](masks_rings.png)
 
 # The figure shows the reconstructions in the color window 0 to 0.4, where the soft tissue of the
-# phantom is visible, and the relative error ``\|x - x_\text{true}\| / \|x_\text{true}\|``. With the
-# ray mask the rings almost disappear (error 0.08; 1.15 without the ray mask, 0.075 with intact data):
+# phantom is visible, and the relative error in the titles. With the ray mask the rings almost
+# disappear (error 0.08; 1.15 without the ray mask, 0.075 with intact data, as above):
 # the lines of the defective cells are not measured, but their wrong values no longer enter the fit.
 # The ray mask works the same way for any rays whose data cannot be used, e.g. truncated or
 # saturated ones.
