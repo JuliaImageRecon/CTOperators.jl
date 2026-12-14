@@ -5,7 +5,7 @@
 #   julia benchmark/bench.jl run quick                 all libraries on the quick suite
 #   julia benchmark/bench.jl run standard --libs ctoperators-joseph,parallelproj --threads 1,24
 #   julia benchmark/bench.jl run standard --libs ctoperators-siddon-rocm,ctoperators-joseph-rocm --threads 1
-#   julia benchmark/bench.jl run fdk --threads 1,24      reconstructions (FDK) of CTOperators.jl and Sinograms.jl
+#   julia benchmark/bench.jl run fdk --threads 1,24      reconstructions (FDK) of CTReco.jl and Sinograms.jl
 #
 # Options: --libs (comma separated), --threads (comma separated, default: all cores), --budget
 # (seconds of repeated calls per measurement, default 2). Each library runs in a worker process with
@@ -22,8 +22,8 @@ const GPU_LIBS = ["ctoperators-siddon-rocm", "ctoperators-joseph-rocm", "ctopera
                   "ctoperators-voxeldriven-rocm", "radonka-rocm", "ctoperators-siddon-cuda", "ctoperators-joseph-cuda",
                   "ctoperators-distancedriven-cuda", "ctoperators-voxeldriven-cuda", "parallelproj-cuda"]
 # reconstructions, for the suites in RECONSTRUCTION_SUITES; the GPU ones only when named with --libs
-const RECONSTRUCTION_LIBS = ["ctoperators-fdk", "sinograms-fdk", "sinograms-fdk-nodecon1"]
-const GPU_RECONSTRUCTION_LIBS = ["ctoperators-fdk-rocm", "ctoperators-fdk-cuda"]
+const RECONSTRUCTION_LIBS = ["ctreco-fdk", "sinograms-fdk", "sinograms-fdk-nodecon1"]
+const GPU_RECONSTRUCTION_LIBS = ["ctreco-fdk-rocm", "ctreco-fdk-cuda"]
 
 # the environment of a library: envs/<lib> if it exists (parallelproj-cuda: the CUDA build), else the
 # part of its name before "-" (one environment for the methods and devices of CTOperators.jl)

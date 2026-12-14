@@ -98,27 +98,25 @@ nothing #hide
 #
 # ## [Runs of voxels](@id launch-runs)
 #
-# The [`VoxelDrivenProjector`](@ref) (and [`FDK`](@ref), which back projects with it) runs one thread
-# per voxel or per run of voxels, not per ray, so its layout means something else: `layout=(R,)` lets
-# every thread take a run of `R` neighboring voxels along `x` instead of one; the last run of a row
-# may be shorter, and `layout=()` is one voxel per thread. A thread loops over the views and, within
-# each view, over the voxels of its run. For [`ConeBeam`](@ref) and [`ParallelBeam`](@ref) geometries
-# the voxels of a run do not each start from scratch: where a voxel lands on the detector follows
-# from where its neighbor lands by adding a step that is the same for the whole run in that view
-# (see [Voxel-Driven Method](@ref)); for an [`ArcConeBeam`](@ref) every voxel of the run is projected
-# on its own. The result is the same up to rounding.
+# The [`VoxelDrivenProjector`](@ref) runs one thread per voxel or per run of voxels, not per ray, so
+# its layout means something else: `layout=(R,)` lets every thread take a run of `R` neighboring
+# voxels along `x` instead of one; the last run of a row may be shorter, and `layout=()` is one voxel
+# per thread. A thread loops over the views and, within each view, over the voxels of its run. For
+# [`ConeBeam`](@ref) and [`ParallelBeam`](@ref) geometries the voxels of a run do not each start from
+# scratch: where a voxel lands on the detector follows from where its neighbor lands by adding a step
+# that is the same for the whole run in that view (see [Voxel-Driven Method](@ref)); for an
+# [`ArcConeBeam`](@ref) every voxel of the run is projected on its own. The result is the same up to rounding.
 #
 # Without `launch`, the voxel-driven projector takes runs of 8 voxels on the CPU and runs of 2 on
 # GPUs, in workgroups of the size KernelAbstractions.jl chooses (a run is work per thread, not a
 # number of threads). The run lengths were chosen on one CPU and on the GPU of our benchmarks (the
 # measurements are in `benchmark/README.md` of the repository, made with `benchmark/tune_launch.jl`,
 # which also times them on other devices); on other devices they are a starting point.
-# Runs of 16 voxels, for the projector and for FDK:
+# Runs of 16 voxels:
 #
 # ```julia
 # launch = LaunchConfig(; layout=(16,))
 # op = VoxelDrivenProjector(image, geometry; launch)
-# plan = FDK(image, geometry; launch)
 # ```
 #
 # A layout of another length gives an `ArgumentError`, as does a run for a ray-driven projector:

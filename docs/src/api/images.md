@@ -9,7 +9,7 @@ fixed unit: image and projection geometry must use the same one. The voxel cente
 are `Tomograms.axiscoords(image, d)`.
 
 The image mask of a projector, the voxels that are reconstructed, is its keyword `imagemask` (see
-[Use Masks](@ref)). With ImageGeoms.jl loaded, the projectors and `FDK` also take an `ImageGeom` of
+[Use Masks](@ref)). With ImageGeoms.jl loaded, the projectors also take an `ImageGeom` of
 [ImageGeoms.jl](https://github.com/JuliaImageRecon/ImageGeoms.jl), whose mask is then the default
 image mask.
 

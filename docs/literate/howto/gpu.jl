@@ -95,7 +95,7 @@
 #
 # - The ray-driven projectors (Siddon, Joseph, distance-driven) run one thread per ray: their
 #   forward projections need no atomic operations, their back projections add into the image from
-#   many rays at once with atomic additions. The voxel-driven projector (and FDK) is the reverse: one
+#   many rays at once with atomic additions. The voxel-driven projector is the reverse: one
 #   thread per voxel or run of voxels, atomic additions in the forward projection, none in the back
 #   projection.
 # - The workgroup size and the layout of the work over the threads (the order in which threads take

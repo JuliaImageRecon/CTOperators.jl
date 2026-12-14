@@ -75,6 +75,9 @@ y = op * rand(Float32, 128, 128, 128)        # projections, size (256, 128, 360)
 
 ## Related packages
 
+- [CTReco.jl](https://github.com/JuliaImageRecon/CTReco.jl) reconstructs CT data with these
+  projectors, among others with FDK and filtered back projection, which back project with the
+  voxel-driven projector.
 - [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl) describes the voxel grid of the
   image (`GridGeometry`, exported by CTOperators.jl) and images on it.
 - [ImageGeoms.jl](https://github.com/JuliaImageRecon/ImageGeoms.jl) describes voxel grids as well;

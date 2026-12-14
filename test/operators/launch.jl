@@ -80,7 +80,7 @@ end
 end
 
 # Each projector checks the length of the layout: tiles (tu, tv) for the ray-driven projectors, runs
-# (R,) for the voxel-driven one and FDK; () and nothing (the default) for all. The voxel-driven
+# (R,) for the voxel-driven one; () and nothing (the default) for all. The voxel-driven
 # defaults on the CPU: runs of 8 voxels, the backend's workgroups (runs ask for no workgroup size).
 @testitem "launch: layouts of the projectors" tags = [:operators] begin
   using CTOperators: KA, launch_layout, launch_workgroupsize, voxels_per_thread
@@ -97,7 +97,6 @@ end
   @test VoxelDrivenProjector(image, g; launch=LaunchConfig()).launch == LaunchConfig()
   @test_throws ArgumentError VoxelDrivenProjector(image, g; launch=tiles)
   @test_throws ArgumentError VoxelDrivenProjector(image, g; launch=LaunchConfig(; layout=(2, 2, 2)))
-  @test_throws ArgumentError FDK(image, g; launch=tiles)
   vop = VoxelDrivenProjector(image, g)
   @test settings(vop, nothing, g, KA.CPU()) == (nothing, (8,))
   @test settings(vop, runs, g, KA.CPU()) == (nothing, (3,))

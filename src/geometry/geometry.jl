@@ -196,7 +196,7 @@ this package; package extensions convert the geometries of other packages, e.g. 
 Sinograms.jl (`SinoPar`, `SinoFanFlat`, `SinoFanArc`, `CtPar`, `CtFanFlat`, `CtFanArc`). The
 projectors call it, so they accept these geometries directly.
 
-For a projector or an [`FDK`](@ref) plan `op`: the projection geometry of `op`, with its arrays on
+For a projector `op`: the projection geometry of `op`, with its arrays on
 the device of the operator.
 """
 projection_geometry(g::AbstractProjectionGeometry) = g

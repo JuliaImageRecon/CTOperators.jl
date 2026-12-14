@@ -45,7 +45,6 @@ makedocs(;
         "Use Geometries of Sinograms.jl" => "generated/howto/sinograms.md",
       ],
       "Reconstruction" => [
-        "Reconstruct with FDK" => "generated/howto/fdk.md",
         "Ordered Subsets and Normalization" => "generated/howto/subsets.md",
         "Use Masks" => "generated/howto/masks.md",
         "Use Several Rays per Cell" => "generated/howto/multiray.md",
@@ -58,7 +57,6 @@ makedocs(;
       "Custom Components" => [
         "Write a Projector" => "generated/howto/write_projector.md",
         "Write a Sampling Strategy" => "generated/howto/write_sampling.md",
-        "Write FDK Windows and Weights" => "generated/howto/write_fdk.md",
       ],
     ],
     "Explanation" => [
@@ -79,9 +77,6 @@ makedocs(;
         "Masks" => "generated/explanation/masks.md",
         "Normal Operator" => "generated/explanation/normal.md",
         "Workgroups, Ray Order and Runs of Voxels" => "generated/explanation/launch.md",
-      ],
-      "Reconstruction" => [
-        "Filtered Back Projection" => "generated/explanation/fbp.md",
       ],
     ],
     "Reference" => [

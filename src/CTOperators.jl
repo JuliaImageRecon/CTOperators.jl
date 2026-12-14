@@ -6,7 +6,6 @@ using Adapt
 using KernelAbstractions
 using Atomix
 using Compat: @compat
-import FFTL
 using Tomograms: Tomograms, GridGeometry, spacing, voxelsize
 const KA = KernelAbstractions
 
@@ -21,13 +20,11 @@ export datasize, nrays, ray, raytype, nviews, detectorsize, subset, projection_g
 export AbstractProjector, AdjointCTOperator, SiddonProjector, JosephProjector, DistanceDrivenProjector, VoxelDrivenProjector, LaunchConfig
 export AbstractVoxelScale, LineIntegralScale, UnitScale
 export image_geometry, imagesize, rowsums, colsums
-export FDK, AbstractRedundancy, FullScan, ParkerWeights, ArrayRedundancy
 
 # not exported, but part of the interface: for projectors, geometries and strategies of other packages
 @compat public forward!, backward!, similar_projector, storage_array, device_geometry
 @compat public point_offset, random_pair, points_eltype, subray_weight, weights_eltype
 @compat public trace_element, in_plane, one_layer, cell_ray, project_point, DetectorHit, voxel_scale, is_masked, visit, Gather, Scatter, to_index, clip, VoxelGrid, index_type
-@compat public CircularScan, redundancy_weights, redundancy_weight, fdk
 @compat public image_mask, ray_mask, handles_raymask, projector_masks, ProjectorMasks
 
 """
@@ -49,9 +46,5 @@ include("image/image.jl")
 include("geometry/geometry.jl")
 include("raytracing/raytracing.jl")
 include("operators/operators.jl")
-include("fdk/scan.jl")
-include("fdk/filter.jl")
-include("fdk/redundancy.jl")
-include("fdk/fdk.jl")
 
 end

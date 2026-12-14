@@ -91,6 +91,7 @@ nothing #hide
 # shows streaks and wrong values on the side that was seen least.
 #
 # Filtered back projection (FBP, available in
+# [CTReco.jl](https://github.com/JuliaImageRecon/CTReco.jl) and
 # [Sinograms.jl](https://github.com/JuliaImageRecon/Sinograms.jl); this package provides the
 # projectors for iterative methods) must weight the doubly measured lines of a short scan by hand
 # (Parker weights). An iterative method gets this right by itself, since it only asks for an image
