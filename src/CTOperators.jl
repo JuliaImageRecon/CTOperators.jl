@@ -6,7 +6,7 @@ using Adapt
 using KernelAbstractions
 using Atomix
 using Compat: @compat
-using Tomograms: Tomograms, GridGeometry, spacing, voxelsize
+using Tomograms: Tomograms, GridGeometry, spacing, voxelsize, fov, fov_center
 const KA = KernelAbstractions
 
 export AbstractCTOperator
@@ -16,6 +16,7 @@ export RayList, ConeBeam, ArcConeBeam, ParallelBeam
 export AbstractPoints, RegularPoints, JitteredPoints, RandomPoints, GaussianPoints, Points
 export AbstractWeights, UniformWeights, GaussianWeights
 export circular_cone_beam, helical_cone_beam, parallel_beam
+export fov, fov_center
 export datasize, nrays, ray, raytype, nviews, detectorsize, subset, projection_geometry
 export AbstractProjector, AdjointCTOperator, SiddonProjector, JosephProjector, DistanceDrivenProjector, VoxelDrivenProjector, LaunchConfig
 export AbstractVoxelScale, LineIntegralScale, UnitScale

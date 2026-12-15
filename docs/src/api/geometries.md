@@ -52,3 +52,12 @@ Modules = [CTOperators]
 Pages = ["geometry/trajectories.jl"]
 Private = false
 ```
+
+## Field of view
+
+The region a scan measures, for an image grid that covers it.
+
+```@docs
+fov(::AbstractProjectionGeometry)
+fov_center(::AbstractProjectionGeometry)
+```
