@@ -7,6 +7,7 @@
 
 using CTOperators, CairoMakie
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "geometry_figures.jl")) #hide
+nothing #hide
 
 # ## The image
 #
@@ -34,7 +35,7 @@ circular = circular_cone_beam(; angles, dso=200, dsd=400, nu=400, nv=300, du=0.4
 datasize(circular)
 
 # The projection data has one detector image per view, `(nu, nv, nviews)`. Offsets shift the
-# detector within its plane, in cells; a positive `offset_u` moves it by `offset_u` cells towards
+# detector within its plane, in cells; a positive `offset_u` moves it by `offset_u` cells toward
 # `−u` (here a quarter-cell offset):
 
 shifted = circular_cone_beam(; angles, dso=200, dsd=400, nu=400, nv=300, du=0.4, dv=0.4, offset_u=0.25);
@@ -56,6 +57,11 @@ save("cone_beam.png", fig) #hide
 nothing #hide
 # ![One view of the circular and of the helical cone beam](cone_beam.png)
 
+# An object that moves along the rotation axis during a circular scan, as on a table or a conveyor,
+# sees a helical geometry: only the relative position of object and scanner matters. An object that
+# moves by `+s` per turn corresponds to `pitch = -s`.
+#
+
 # ## Curved detectors
 #
 # Clinical CT scanners have detectors curved on a cylinder about the source. `detector=:arc` gives
@@ -64,11 +70,6 @@ nothing #hide
 clinical = helical_cone_beam(; angles=range(0, 6pi, 1081)[1:1080], pitch=20, z0=-30, dso=200, dsd=400,
                              nu=400, nv=64, du=0.4, dv=0.4, detector=:arc);
 
-#
-# An object that moves along the rotation axis during a circular scan, as on a table or a conveyor,
-# sees a helical geometry: only the relative position of object and scanner matters. An object that
-# moves by `+s` per turn corresponds to `pitch = -s`.
-#
 # ## Any trajectory, for example a moving object
 #
 # A [`ConeBeam`](@ref) takes the source position, the detector center and the two detector
@@ -110,14 +111,13 @@ parallel = parallel_beam(; angles=range(0, pi, 181)[1:180], nu=256, nv=96, du=0.
 datasize(parallel)
 
 # Parallel-beam rays are infinite lines, not segments: they cross the whole volume whatever the
-# position of the detector. The detector only defines where the rays lie; its plane passes through
-# the origin:
+# position of the detector. The detector only defines where the rays lie; its plane (blue) passes
+# through the origin. The figure shows some rays (orange), their direction and the volume (gray box):
 
 fig = parallel_beam_figure(parallel, image) #hide
 save("parallel_beam.png", fig) #hide
 nothing #hide
 # ![One view of the parallel beam](parallel_beam.png)
-#
 #
 # ## Arbitrary rays
 #
@@ -133,7 +133,8 @@ ends = reduce(hcat, [ring[j] for (i, j) in pairs])
 lors = RayList(starts, ends)
 nrays(lors)
 
-# Every seventh line of response, with the 2D image `image2d` inside the ring:
+# Every seventh line of response (orange) between the detectors (blue), with the 2D image `image2d`
+# (gray square) inside the ring:
 
 fig = raylist_figure(lors, image2d) #hide
 save("raylist.png", fig) #hide
@@ -144,7 +145,8 @@ nothing #hide
 # a shape (the rays in column-major order), for example `RayList(starts, ends; datasize=(n1, n2))`.
 #
 # `RayList(g)` returns the rays of a cone-beam geometry, to inspect them or to pass them to other
-# software; `ray(g, i)` gives start and end point of the ray `i`:
+# software (for a parallel beam it throws an `ArgumentError`: its rays are lines, not segments);
+# `ray(g, i)` gives start and end point of the ray `i`:
 
 a, b = ray(circular, 1)
 
@@ -152,7 +154,7 @@ a, b = ray(circular, 1)
 #
 # `subset(g, views)` keeps some views of a detector geometry, and `subset(op, views)` the
 # corresponding projector, as used by ordered-subset methods (see
-# [Ordered Subsets and Normalization](@ref)):
+# [Use Ordered Subsets and Normalizations](@ref)):
 
 every_tenth = subset(circular, 1:10:360)
 datasize(every_tenth)
@@ -161,6 +163,8 @@ fig = subset_figure(circular, 1:10:360) #hide
 save("subset.png", fig) #hide
 nothing #hide
 # ![Source positions of a subset of the views](subset.png)
+
+# The 36 views of the subset (orange) are spread evenly over the circle.
 
 # ## Projectors
 #

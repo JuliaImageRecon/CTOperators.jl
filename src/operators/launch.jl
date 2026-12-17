@@ -10,7 +10,7 @@
     LaunchConfig(; workgroupsize=nothing, layout=nothing)
 
 How a projector launches its kernels (forward and back projection), for tuning on a particular
-device. Pass it to a projector (or to [`FDK`](@ref)) with the keyword `launch`.
+device. Pass it to a projector with the keyword `launch`.
 
 * `layout`: how the work is laid out over the threads, a tuple whose meaning depends on the
   projector; `nothing` for the default of the device. Each projector checks the length it accepts:
@@ -19,7 +19,7 @@ device. Pass it to a projector (or to [`FDK`](@ref)) with the keyword `launch`.
     the data (consecutive cells of a detector row); with `(tu, tv)` the threads take the rays of
     tiles of `tu × tv` detector cells (detector geometries only; ray lists keep their order). Tiles
     at the edges of the detector are padded with idle threads.
-  * [`VoxelDrivenProjector`](@ref) (and [`FDK`](@ref), which back projects with it): `()` or `(R,)`.
+  * [`VoxelDrivenProjector`](@ref): `()` or `(R,)`.
     With `(R,)` every thread takes a run of `R` neighboring voxels along `x` (the last run of a row
     may be shorter); `()` is one voxel per thread, the same as `(1,)`.
 * `workgroupsize`: the number of threads per workgroup (threads that run together on one part of
@@ -103,7 +103,7 @@ end
 
 # tiles only for detector geometries (also with several rays per cell); ray lists keep their order
 ray_order(layout, geometry) = DataOrder()
-ray_order(layout::NTuple{2,Int}, geometry::Union{AbstractDetectorGeometry,MultiRay}) =
+ray_order(layout::NTuple{2,Int}, geometry::Union{AbstractDetectorGeometry,CellSampled}) =
   TileOrder(detectorsize(geometry)..., layout...)
 
 nthreads(::DataOrder, geometry) = nrays(geometry)

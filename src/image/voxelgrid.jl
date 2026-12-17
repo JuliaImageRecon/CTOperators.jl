@@ -12,7 +12,7 @@ column `-e_d`) gives a negative entry of `deltas`.
 `lo` and `hi` are the corners of the bounding box of `mask` (the smallest box containing its `true`
 voxels), in voxel coordinates (see [`to_index`](@ref CTOperators.to_index)): `[1/2, n + 1/2]` per
 dimension without a mask. Projectors clip their rays to this box (Joseph widens it by half a voxel
-across the ray, for the interpolation), so that they do not traverse voxels that the mask sets to
+across the ray, for the interpolation), so that they do not trace voxels that the mask sets to
 zero.
 
 `I` is the integer type of the voxel indices in the kernels: `Int32` if the indices fit, `Int64` for

@@ -14,6 +14,7 @@
 
 using CTOperators
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "launch_figures.jl")) #hide
+nothing #hide
 
 # ## Ray order
 #
@@ -72,12 +73,13 @@ nothing #hide
 # ```
 #
 # The `layout` says how the work is laid out over the threads; for the ray-driven projectors it is
-# the tile, `(tu, tv)` cells, and `layout=()` is data order. A field left at `nothing` is derived: the
-# layout is the device's default, and the workgroup size is one tile per workgroup (`tu * tv`
+# the tile, `(tu, tv)` cells, and `layout=()` is data order. A field left at `nothing` is derived:
+# the layout is the device's default, and the workgroup size is one tile per workgroup (`tu * tv`
 # threads, 128 in the example) if the device allows workgroups that large; otherwise, and in data
 # order, it is the size KernelAbstractions.jl chooses. A workgroup size that is given is used as it
 # is: with a smaller one several workgroups share a tile, and one larger than the device or the
-# kernel allows gives an `ArgumentError` when the projector runs.
+# kernel allows gives an error when the projector runs (from KernelAbstractions.jl or the GPU
+# package).
 #
 # The best settings depend on the device and the problem. To find them, time a few combinations on a
 # problem of the size you need (`image`, `geometry` and an image `x` on the device as in
@@ -98,31 +100,29 @@ nothing #hide
 #
 # ## [Runs of voxels](@id launch-runs)
 #
-# The [`VoxelDrivenProjector`](@ref) (and [`FDK`](@ref), which back projects with it) runs one thread
-# per voxel or per run of voxels, not per ray, so its layout means something else: `layout=(R,)` lets
-# every thread take a run of `R` neighboring voxels along `x` instead of one; the last run of a row
-# may be shorter, and `layout=()` is one voxel per thread. A thread loops over the views and, within
-# each view, over the voxels of its run. For [`ConeBeam`](@ref) and [`ParallelBeam`](@ref) geometries
-# the voxels of a run do not each start from scratch: where a voxel lands on the detector follows
-# from where its neighbor lands by adding a step that is the same for the whole run in that view
-# (see [Voxel-Driven Method](@ref)); for an [`ArcConeBeam`](@ref) every voxel of the run is projected
-# on its own. The result is the same up to rounding.
+# The [`VoxelDrivenProjector`](@ref) runs one thread per voxel or per run of voxels, not per ray, so
+# its layout means something else: `layout=(R,)` lets every thread take a run of `R` neighboring
+# voxels along `x` instead of one; the last run of a row may be shorter, and `layout=()` is one voxel
+# per thread. A thread loops over the views and, within each view, over the voxels of its run. For
+# [`ConeBeam`](@ref) and [`ParallelBeam`](@ref) geometries the voxels of a run do not each start from
+# scratch: where a voxel lands on the detector follows from where its neighbor lands by adding a step
+# that is the same for the whole run in that view (see [Voxel-Driven Method](@ref)); for an
+# [`ArcConeBeam`](@ref) every voxel of the run is projected on its own. The result is the same up to rounding.
 #
 # Without `launch`, the voxel-driven projector takes runs of 8 voxels on the CPU and runs of 2 on
 # GPUs, in workgroups of the size KernelAbstractions.jl chooses (a run is work per thread, not a
 # number of threads). The run lengths were chosen on one CPU and on the GPU of our benchmarks (the
 # measurements are in `benchmark/README.md` of the repository, made with `benchmark/tune_launch.jl`,
 # which also times them on other devices); on other devices they are a starting point.
-# Runs of 16 voxels, for the projector and for FDK:
+# Runs of 16 voxels:
 #
 # ```julia
 # launch = LaunchConfig(; layout=(16,))
 # op = VoxelDrivenProjector(image, geometry; launch)
-# plan = FDK(image, geometry; launch)
 # ```
 #
 # A layout of another length gives an `ArgumentError`, as does a run for a ray-driven projector:
 #
 # ```julia
-# JosephProjector(image, geometry; launch)    # ArgumentError: Joseph's method takes () or (tu, tv)
+# JosephProjector(image, geometry; launch)    # ArgumentError: the layout must be () or (tu, tv)
 # ```

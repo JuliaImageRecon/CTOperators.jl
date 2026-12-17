@@ -45,10 +45,10 @@ makedocs(;
         "Use Geometries of Sinograms.jl" => "generated/howto/sinograms.md",
       ],
       "Reconstruction" => [
-        "Reconstruct with FDK" => "generated/howto/fdk.md",
-        "Ordered Subsets and Normalization" => "generated/howto/subsets.md",
+        "Use Ordered Subsets and Normalizations" => "generated/howto/subsets.md",
         "Use Masks" => "generated/howto/masks.md",
         "Use Several Rays per Cell" => "generated/howto/multiray.md",
+        "Use the Intensity Model" => "generated/howto/intensity.md",
         "Differentiate through a Projector" => "generated/howto/differentiation.md",
       ],
       "Devices" => [
@@ -58,30 +58,27 @@ makedocs(;
       "Custom Components" => [
         "Write a Projector" => "generated/howto/write_projector.md",
         "Write a Sampling Strategy" => "generated/howto/write_sampling.md",
-        "Write FDK Windows and Weights" => "generated/howto/write_fdk.md",
       ],
     ],
     "Explanation" => [
       "Scans" => [
         "Parameters of a Scan" => "generated/explanation/scan_parameters.md",
         "Coordinates and Conventions" => "generated/explanation/conventions.md",
+        "From Intensities to Line Integrals" => "generated/explanation/intensities.md",
       ],
       "Projection Methods" => [
         "System Matrix" => "generated/explanation/system_matrix.md",
         "Siddon's Method" => "generated/explanation/siddon.md",
         "Joseph's Method" => "generated/explanation/joseph.md",
-        "Several Rays per Cell" => "generated/explanation/multiray.md",
         "Distance-Driven Method" => "generated/explanation/distancedriven.md",
         "Voxel-Driven Method" => "generated/explanation/voxeldriven.md",
         "Comparing Projectors" => "generated/explanation/comparing.md",
+        "Sampling the Detector Cells" => "generated/explanation/sampling.md",
       ],
       "Operators" => [
         "Masks" => "generated/explanation/masks.md",
         "Normal Operator" => "generated/explanation/normal.md",
         "Workgroups, Ray Order and Runs of Voxels" => "generated/explanation/launch.md",
-      ],
-      "Reconstruction" => [
-        "Filtered Back Projection" => "generated/explanation/fbp.md",
       ],
     ],
     "Reference" => [

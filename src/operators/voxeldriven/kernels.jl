@@ -24,10 +24,10 @@
   if j <= run_count(box, run)
     lin, q, m = box_run(grid, box, j, run)
     values = zero(MVector{R,eltype(image)})
+    # (assigned in every iteration: with --check-bounds=yes on Julia 1.10, an assignment in a branch
+    # throws although all indices are valid)
     for r in 1:R
-      if r <= m
-        values[r] = image[lin + r - 1]
-      end
+      values[r] = r <= m ? image[lin + r - 1] : zero(eltype(image))
     end
     voxel_driven_run(ScatterRun(y, SVector(values)), grid, geometry, projection, raymask, scale, q, run, slab)
   end

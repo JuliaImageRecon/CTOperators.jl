@@ -13,6 +13,9 @@ Parallel beam with a flat detector of `nu × nv` cells, given per view `k` (colu
 Ray `(iu, iv, k)` is the whole line through the center of cell `(iu, iv)` (see [`ConeBeam`](@ref))
 along `direction[:, k]` ([`RayLine`](@ref)). The projection data has size `(nu, nv, nviews)`.
 
+The arguments are also the fields of the geometry, part of its interface: `g.direction`,
+`g.center`, `g.u`, `g.v` (with the arrays on the device of the geometry) and `g.nu`, `g.nv`.
+
 [`parallel_beam`](@ref) constructs the common rotation about the `z` axis.
 """
 struct ParallelBeam{T,M<:AbstractMatrix{T}} <: AbstractDetectorGeometry{T}

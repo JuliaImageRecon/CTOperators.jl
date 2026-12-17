@@ -1,8 +1,8 @@
 # Benchmarks of CTOperators.jl
 
 Compares the projectors of CTOperators.jl (Siddon, Joseph, distance-driven, voxel-driven) with parallelproj (Joseph's
-method, C/OpenMP, Python) and RadonKA.jl (parallel beam as a stack of 2D slices), and its FDK with that of
-Sinograms.jl. Run from the repository root with any Julia; the
+method, C/OpenMP, Python) and RadonKA.jl (parallel beam as a stack of 2D slices), and the FDK of
+CTReco.jl, which back projects with the voxel-driven projector, with that of Sinograms.jl. Run from the repository root with any Julia; the
 orchestrator uses the standard library only.
 
 ```
@@ -12,8 +12,8 @@ julia benchmark/bench.jl run standard --threads 1,24
 julia benchmark/bench.jl run quick --libs ctoperators-joseph,parallelproj --budget 1
 julia benchmark/bench.jl run standard --libs ctoperators-siddon-rocm,ctoperators-joseph-rocm,radonka-rocm --threads 1
 julia benchmark/bench.jl run standard --libs ctoperators-siddon-cuda,ctoperators-joseph-cuda,parallelproj-cuda --threads 1
-julia benchmark/bench.jl run fdk --threads 1,24      # FDK of CTOperators.jl and Sinograms.jl
-julia benchmark/bench.jl run fdk --libs ctoperators-fdk-rocm --threads 1
+julia benchmark/bench.jl run fdk --threads 1,24      # FDK of CTReco.jl and Sinograms.jl
+julia benchmark/bench.jl run fdk --libs ctreco-fdk-rocm --threads 1
 ```
 
 GPU libraries (`*-rocm`: AMD GPUs through AMDGPU.jl; `*-cuda`: NVIDIA GPUs through CUDA.jl, and
@@ -51,7 +51,7 @@ OpenMP).
   - `ctoperators-siddon`, `ctoperators-joseph`, `ctoperators-distancedriven`,
     `ctoperators-voxeldriven`: the projectors, Float32, KernelAbstractions' CPU backend, default
     launch; distance-driven and voxel-driven only on detector geometries.
-  - `ctoperators-fdk`: `FDK` with the plain ramp filter; `sinograms-fdk`: `fdk` of Sinograms.jl
+  - `ctreco-fdk`: `FDK` of CTReco.jl with the plain ramp filter, in the environment `envs/ctreco`; `sinograms-fdk`: `fdk` of Sinograms.jl
     with `plan_fbp` and its default filter (`decon1=true`, divided by sinc²), `sinograms-fdk-nodecon1`
     with `decon1=false`. In their own environment `envs/sinograms`; its `CtFanFlat` geometry is
     checked to be the problem's geometry.
@@ -62,7 +62,7 @@ OpenMP).
     `(nz, ny, nx)` array).
   - `radonka`: `radon`/`backproject` on the same image size, number of angles and detector cells
     per slice. Its geometry is not expressed in our rays, so only the time is compared.
-  - `ctoperators-<method>-rocm` and `-cuda` (also `ctoperators-fdk-rocm`, `-cuda`), `radonka-rocm`: the same on a GPU,
+  - `ctoperators-<method>-rocm` and `-cuda` (also `ctreco-fdk-rocm`, `-cuda`), `radonka-rocm`: the same on a GPU,
     with image, data (and RadonKA's angles) as `ROCArray`s. Adapters for devices define
     `device_array` (moves the worker's arrays to the device), `synchronize` (the timings wait for
     the device) and `device_name`; the defaults are those of the CPU. RadonKA requires
@@ -162,7 +162,7 @@ box of 64³ voxels in the center; ray mask: 20 % of the rays masked at random.
 | box 64³ | 20 % masked | 2.2 / 5.5 ms | 2.9 / 15.0 ms |
 
 Rays are clipped to the bounding box of the image mask: a small region of interest makes the
-projections 30 to 40× faster; the circle fills its box and gains nothing.
+projections 30 to 43× faster; the circle fills its box and gains nothing.
 Masked rays are not traced: the back projection gets faster by about the masked fraction.
 
 
@@ -170,15 +170,16 @@ Masked rays are not traced: the back projection gets faster by about the masked 
 
 AMD Radeon RX 7900 XT, Float32, 128³ volume, 128² detector, 180 views (circular cone beam),
 minimum of 5 runs, 2026-11-03, branch `nh/multiray` (the GPU was also the desktop GPU in use:
-approximate).
+approximate). Measured with the geometry wrapper `MultiRay` of that time; the same kernels sample
+the cells with `sampled(op; detector=DetectorSampling(points; weights))`.
 
 | geometry | Siddon forward / back | Joseph forward / back |
 |---|---|---|
 | plain | 6.0 / 13.7 ms | 6.8 / 31.0 ms |
-| `MultiRay`, `RegularPoints(1)` | 5.8 / 13.5 ms | 6.8 / 31.0 ms |
-| `MultiRay`, `RegularPoints(2)` | 24.7 / 53.3 ms | 29.9 / 123.7 ms |
-| `MultiRay`, `JitteredPoints(2)` | 25.8 / 54.9 ms | 30.2 / 125.4 ms |
-| `MultiRay`, `JitteredPoints(2)`, `GaussianWeights(0.4)` | 24.1 / 54.9 ms | 29.8 / 125.7 ms |
+| `RegularPoints(1)` | 5.8 / 13.5 ms | 6.8 / 31.0 ms |
+| `RegularPoints(2)` | 24.7 / 53.3 ms | 29.9 / 123.7 ms |
+| `JitteredPoints(2)` | 25.8 / 54.9 ms | 30.2 / 125.4 ms |
+| `JitteredPoints(2)`, `GaussianWeights(0.4)` | 24.1 / 54.9 ms | 29.8 / 125.7 ms |
 
 One ray per cell costs the same as the plain geometry; 4 rays per cell take about 4 times as long.
 Random positions (a hash per ray) and Gaussian weights are not measurable.
@@ -253,10 +254,10 @@ GPU here).
 
 ### FDK against Sinograms.jl
 
-`julia benchmark/bench.jl run fdk --threads 24,1` and `--libs ctoperators-fdk-rocm --threads 1`: the
+`julia benchmark/bench.jl run fdk --threads 24,1` and `--libs ctreco-fdk-rocm --threads 1`: the
 problem `fdk128`, a full circular scan with a flat detector (360 views, 256 × 128 cells of 2 mm, 1 mm
 at the axis, the source 500 mm from the axis) and a volume of 128³ voxels of 1 mm, with the phantom of
-the suite; the plain ramp filter in CTOperators.jl. Setup: building the plan (`FDK` / `plan_fbp`);
+the suite; the plain ramp filter in CTReco.jl. Setup: building the plan (`FDK` / `plan_fbp`);
 reconstruction: `plan * y` / `fdk(plan, y)`, minimum of repeated calls; error: relative to the
 phantom image.
 
@@ -282,7 +283,7 @@ on the same scan with the 3D Shepp-Logan phantom): `FDK` 0.89 s with 24 threads,
 
 `julia --project=benchmark/envs/ctoperators -t 24 benchmark/tune_launch.jl cpu 1 cone128 VoxelDriven`
 and `... tune_launch.jl rocm 1 cone128 VoxelDriven` (forward and back projection, default scale), and
-`... tune_launch.jl rocm 1 fdk128 FDK` (FDK back projects with a scale of its own). `project_point` is
+`julia --project=benchmark/envs/ctreco ... tune_launch.jl rocm 1 fdk128 FDK` (FDK back projects with a scale of its own). `project_point` is
 computed from a 3 × 4 matrix per view (an affine map for parallel beams), and within a run the matrix
 row values of a voxel follow from those of its neighbor by adding a step.
 

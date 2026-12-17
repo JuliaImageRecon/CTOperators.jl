@@ -19,9 +19,9 @@ end
   # the scale travels with subset and adapt
   unit = VoxelDrivenProjector(image, g; scale=UnitScale())
   @test subset(unit, [1]).scale === UnitScale() && adapt(Array{Float64}, unit).scale === UnitScale()
-  # ray lists have no detector, a MultiRay has no meaning here
+  # ray lists have no detector; detector sampling runs sequentially (sampled)
   @test_throws ArgumentError VoxelDrivenProjector(image, RayList(g))
-  @test_throws ArgumentError VoxelDrivenProjector(image, MultiRay(g, RegularPoints(2)))
+  @test_throws ArgumentError VoxelDrivenProjector(image, CTOperators.CellSampled(g, RegularPoints(2)))
   masked = VoxelDrivenProjector(ImageGeom(MaskCircle(); dims=(8, 8, 6)), g; raymask=trues(datasize(g)))
   @test CTOperators.handles_raymask(masked) && !isnothing(CTOperators.image_mask(masked))
   @test CTOperators.ray_mask(subset(masked, [2, 5])) == trues(12, 9, 2)
@@ -160,7 +160,7 @@ end
   using CTOperators: KA, point_projection, project_point, view_run, run_hit
   using StaticArrays, Random
   Random.seed!(3)
-  m(cols...) = reduce(hcat, cols)
+  m(cols...) = hcat(cols...)
   tilted = ConeBeam(m([-30.0, 0, 5], [-28, 3, 4]), m([30.0, 2, -1], [31, -1, 0]), m([0.1, 1.0, 0.2], [0.2, 0.9, -0.1]),
                     m([0.05, -0.1, 0.9], [0.0, 0.1, 1.1]); nu=20, nv=15)
   oblique = ParallelBeam(m([1.0, 0.2, 0.3], [0.8, -0.5, 0.1]), m([20.0, 1, 0], [-3, 18, 2]),

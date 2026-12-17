@@ -19,6 +19,9 @@ radius, and is offset by `(iv − (nv + 1)/2) v` along the cylinder axis; ray `(
 from the source to it. The projection data has size `(nu, nv, nviews)`. `u` must be orthogonal to
 `v` and to `center − source` (checked for CPU arrays).
 
+The arguments are also the fields of the geometry, part of its interface: `g.source`, `g.center`,
+`g.u`, `g.v` (with the arrays on the device of the geometry) and `g.nu`, `g.nv`.
+
 [`circular_cone_beam`](@ref) and [`helical_cone_beam`](@ref) with `detector=:arc` construct the
 common trajectories.
 """

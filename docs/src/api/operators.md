@@ -16,6 +16,24 @@ Pages = ["operators/operators.jl"]
 Private = false
 ```
 
+## Sampled operators
+
+A projector averaged over the samples of the detector cells, or its samples side by side.
+
+```@autodocs
+Modules = [CTOperators]
+Pages = ["operators/sampled.jl"]
+Private = false
+```
+
+The model of a measurement that averages intensities over its samples before the log.
+
+```@autodocs
+Modules = [CTOperators]
+Pages = ["operators/intensity.jl"]
+Private = false
+```
+
 ## Image and ray masks
 
 The masks are the keywords `imagemask` and `raymask` of a projector

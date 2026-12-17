@@ -13,6 +13,9 @@ The center of cell `(iu, iv)` is `center + (iu − (nu + 1)/2) u + (iv − (nv +
 `(iu, iv, k)` runs from the source to this point. The projection data has size
 `(nu, nv, nviews)`.
 
+The arguments are also the fields of the geometry, part of its interface: `g.source`, `g.center`,
+`g.u`, `g.v` (with the arrays on the device of the geometry) and `g.nu`, `g.nv`.
+
 [`circular_cone_beam`](@ref) and [`helical_cone_beam`](@ref) construct the common trajectories.
 """
 struct ConeBeam{T,M<:AbstractMatrix{T}} <: AbstractDetectorGeometry{T}
