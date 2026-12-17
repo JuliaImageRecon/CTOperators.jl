@@ -5,7 +5,6 @@
 #   julia benchmark/bench.jl run quick                 all libraries on the quick suite
 #   julia benchmark/bench.jl run standard --libs ctoperators-joseph,parallelproj --threads 1,24
 #   julia benchmark/bench.jl run standard --libs ctoperators-siddon-rocm,ctoperators-joseph-rocm --threads 1
-#   julia benchmark/bench.jl run fdk --threads 1,24      reconstructions (FDK) of CTReco.jl and Sinograms.jl
 #
 # Options: --libs (comma separated), --threads (comma separated, default: all cores), --budget
 # (seconds of repeated calls per measurement, default 2). Each library runs in a worker process with
@@ -21,9 +20,6 @@ const LIBS = ["ctoperators-siddon", "ctoperators-joseph", "ctoperators-distanced
 const GPU_LIBS = ["ctoperators-siddon-rocm", "ctoperators-joseph-rocm", "ctoperators-distancedriven-rocm",
                   "ctoperators-voxeldriven-rocm", "radonka-rocm", "ctoperators-siddon-cuda", "ctoperators-joseph-cuda",
                   "ctoperators-distancedriven-cuda", "ctoperators-voxeldriven-cuda", "parallelproj-cuda"]
-# reconstructions, for the suites in RECONSTRUCTION_SUITES; the GPU ones only when named with --libs
-const RECONSTRUCTION_LIBS = ["ctreco-fdk", "sinograms-fdk", "sinograms-fdk-nodecon1"]
-const GPU_RECONSTRUCTION_LIBS = ["ctreco-fdk-rocm", "ctreco-fdk-cuda"]
 
 # the environment of a library: envs/<lib> if it exists (parallelproj-cuda: the CUDA build), else the
 # part of its name before "-" (one environment for the methods and devices of CTOperators.jl)
@@ -46,11 +42,8 @@ end
 
 function run_suite(suite, libs, threads, budget, device)
   haskey(SUITES, suite) || error("unknown suite $suite; see `julia benchmark/bench.jl list`")
-  # a reconstruction suite takes reconstructions, a projector suite projectors
-  recon = suite in RECONSTRUCTION_SUITES
   for lib in libs
-    lib in (recon ? [RECONSTRUCTION_LIBS; GPU_RECONSTRUCTION_LIBS] : [LIBS; GPU_LIBS]) ||
-      error("$lib is not a $(recon ? "reconstruction" : "projector") library; see `julia benchmark/bench.jl list`")
+    lib in [LIBS; GPU_LIBS] || error("$lib is not a library; see `julia benchmark/bench.jl list`")
   end
   mkpath(joinpath(ROOT, "out"))
   out = joinpath(ROOT, "out", Dates.format(now(), "yyyymmdd-HHMMSS") * "-$suite.csv")
@@ -73,11 +66,8 @@ function main(args)
     for (s, ps) in sort(collect(SUITES)); println("suite $s: ", join(ps, ", ")); end
     println("libraries: ", join(LIBS, ", "))
     println("GPU libraries (with --libs): ", join(GPU_LIBS, ", "))
-    println("reconstructions (suites ", join(RECONSTRUCTION_SUITES, ", "), "): ", join(RECONSTRUCTION_LIBS, ", "))
-    println("GPU reconstructions (with --libs): ", join(GPU_RECONSTRUCTION_LIBS, ", "))
   elseif args[1] == "run"
-    default = args[2] in RECONSTRUCTION_SUITES ? RECONSTRUCTION_LIBS : LIBS
-    libs = split(option(args, "libs", join(default, ",")), ",")
+    libs = split(option(args, "libs", join(LIBS, ",")), ",")
     threads = parse.(Int, split(option(args, "threads", string(Sys.CPU_THREADS)), ","))
     run_suite(args[2], libs, threads, option(args, "budget", "2"), option(args, "device", "1"))
   else
