@@ -67,9 +67,7 @@ Pkg.add("CTOperators")
 ## Benchmarks
 
 `benchmark/` compares CTOperators.jl with [parallelproj](https://github.com/gschramm/parallelproj)
-and [RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl), and the FDK of
-[CTReco.jl](https://github.com/JuliaImageRecon/CTReco.jl) with that of
-[Sinograms.jl](https://github.com/JuliaImageRecon/Sinograms.jl), on the CPU and the GPU; its
+and [RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl) on the CPU and the GPU; its
 [README](benchmark/README.md) describes how to run the benchmarks and lists the results.
 
 ## Community Standards

@@ -3,10 +3,9 @@
 # A ray-driven projector traces one ray per data element, from the source to the center of a
 # detector cell.
 # A real measurement averages over the area of the cell. This page explains what [`sampled`](@ref)
-# computes with samples of the detector cells ([`DetectorSampling`](@ref)), the model that averages
-# intensities ([`IntensityModel`](@ref)), how the samples are placed and weighted, how they are
-# executed, and where random positions come from. [Use Several Rays per Cell](@ref) shows how to use
-# them.
+# computes with samples of the detector cells ([`DetectorSampling`](@ref)), how the samples are placed
+# and weighted, how they are executed, and where random positions come from.
+# [Use Several Rays per Cell](@ref) shows how to use them.
 
 using CTOperators, CairoMakie
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "multiray_figures.jl")) #hide
@@ -33,15 +32,16 @@ nothing #hide
 #
 # The weights above average **line integrals** ``p_k``, which keeps the operator linear. A detector
 # counts the photons of all rays of a cell, ``\exp(-p_k)`` each, and the logarithm is taken after
-# that sum. [`IntensityModel`](@ref) computes this with the same samples and normalized weights,
+# that sum. With the same samples and normalized weights, this gives
 #
 # ```math
 # p_i = -\log \sum_k w_{ik} \exp(-p_{ik}).
 # ```
 #
 # It is never larger than the mean of the ``p_{ik}``, and differs from it where the rays of one data
-# element see different line integrals, at edges. [From Intensities to Line Integrals](@ref)
-# explains the model, and [Use the Intensity Model](@ref) reconstructs with it.
+# element see different line integrals, at edges. The `IntensityModel` of
+# [CTReco.jl](https://JuliaImageRecon.github.io/CTReco.jl/dev/generated/explanation/intensity_model/)
+# computes it.
 
 # ## Positions on the detector
 #
@@ -117,7 +117,7 @@ nothing #hide
 # (see [Write a Sampling Strategy](@ref)).
 #
 # [`stacked`](@ref) keeps the projections of the samples side by side, a [`SampleStack`](@ref) with
-# data `K` times the size; [`IntensityModel`](@ref) is built on it.
+# data `K` times the size, for models that are not a mean of line integrals.
 #
 # ## Random positions without a random number generator
 #

@@ -48,7 +48,6 @@ makedocs(;
         "Use Ordered Subsets and Normalizations" => "generated/howto/subsets.md",
         "Use Masks" => "generated/howto/masks.md",
         "Use Several Rays per Cell" => "generated/howto/multiray.md",
-        "Use the Intensity Model" => "generated/howto/intensity.md",
         "Differentiate through a Projector" => "generated/howto/differentiation.md",
       ],
       "Devices" => [

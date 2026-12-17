@@ -66,7 +66,7 @@ end
     SampleSum
 
 The operator of [`sampled`](@ref) when it sums several projectors: `y = sum_k w_k .* (A_k x)` with
-a weight per view (or per data element, as in the Jacobian of an [`IntensityModel`](@ref)) for every
+a weight per view (or per data element, see `SampleSum(B, weights)`) for every
 projector `A_k`, and the exact adjoint. Holds a data and an image buffer, so it must not be applied
 by several tasks at once.
 
@@ -182,6 +182,28 @@ datasize(S::SampleSum) = datasize(first(S.ops))
 datasize(S::SampleStack) = (datasize(first(S.ops))..., length(S.ops))
 imagesize(S::SampledOperator) = imagesize(first(S.ops))
 KA.get_backend(S::SampledOperator) = KA.get_backend(first(S.ops))
+
+"""
+    SampleSum(B::SampleStack, weights)
+
+The weighted sum of the projectors `A_k` of `B`, `y = sum_k weights[k] .* (A_k x)`, with the exact
+adjoint. `weights` holds one array per sample on the device of `B`: a vector with a weight per view, or
+an array of the data size of one projector with a weight per data element.
+
+# Example
+```julia
+B = stacked(op; detector=DetectorSampling(RegularPoints(2)))
+A = SampleSum(B, CTOperators.sample_weights(B))     # the same operator as `sampled`
+```
+"""
+function SampleSum(B::SampleStack, weights)
+  length(weights) == length(B.ops) ||
+    throw(DimensionMismatch("$(length(weights)) weights for $(length(B.ops)) samples"))
+  sz = datasize(first(B.ops))
+  all(w -> size(w) == sz || size(w) == (last(sz),), weights) ||
+    throw(DimensionMismatch("the weights of a sample need the size $((last(sz),)) (views) or $sz (data elements)"))
+  SampleSum(B.ops, collect(weights), similar(B.data), similar(B.image))
+end
 
 # the weights as an array that broadcasts over the data of one projector: per view, or per data
 # element

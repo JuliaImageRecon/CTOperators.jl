@@ -64,7 +64,6 @@ y = op * rand(Float32, 128, 128, 128)        # projections, size (256, 128, 360)
   [ordered-subset methods](@ref "Use Ordered Subsets and Normalizations"), how to
   [use masks](@ref "Use Masks") for the image and the rays, how to
   [use several rays per detector cell](@ref "Use Several Rays per Cell"), how to
-  [use the intensity model](@ref "Use the Intensity Model"), how to
   [differentiate through a projector](@ref "Differentiate through a Projector"), how to
   [use geometries of Sinograms.jl](@ref "Use Geometries of Sinograms.jl") and how to write your own
   [projector](@ref "Write a Projector") or [sampling strategy](@ref "Write a Sampling Strategy").
