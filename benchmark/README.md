@@ -169,28 +169,28 @@ parallel rays inclined by 30°; axis along `x`: cone128 rotated about the `x` ax
 ### Back projection by voxels (GPU)
 
 AMD Radeon RX 7900 XT, Float32, minimum of up to 8 runs, 2026-12-27, branch `nh/perf` (the GPU was also
-the desktop GPU in use: approximate). `JosephProjector`, back projection with one thread per ray
+the desktop GPU in use: approximate). `SiddonProjector` and `JosephProjector`, back projection with one thread per ray
 (`LaunchConfig(; backprojection=:rays)`) and with one thread per 16 voxels (`:voxels`, the default on
-GPUs), 16 views per batch. Both agree to 1e-6. `:voxels` with batches of 8 views, half the
+GPUs), 16 views per batch. Both agree to 1e-5. Joseph with batches of 8 views, half the
 buffer, takes at most 3 % longer for the 256³ volumes and up to 30 % longer for the smaller problems.
 
-| problem | `:rays` | `:voxels` |
-|---|---|---|
-| cone128 | 26.2 ms | 3.7 ms |
-| cone256 | 433 ms | 49.3 ms |
-| cone256, 36 of the 360 views | 45.4 ms | 5.3 ms |
-| cone, 256³ volume, detector 1024² with cells of a quarter of the size, 48 views | 1074 ms | 63.9 ms |
-| helix, curved detector (256³ volume, 256 × 128 detector, 360 views, 3 turns) | 181 ms | 29.1 ms |
-| 2D fan beam, 512², 360 views | 4.7 ms | 3.0 ms |
-| 2D fan beam, 1024², 720 views | 28.1 ms | 22.8 ms |
+| problem | Siddon `:rays` | Siddon `:voxels` | Joseph `:rays` | Joseph `:voxels` |
+|---|---|---|---|---|
+| cone128 | 10.0 ms | 5.0 ms | 26.2 ms | 3.7 ms |
+| cone256 | 200 ms | 67.9 ms | 433 ms | 49.3 ms |
+| cone256, 36 of the 360 views | 20.2 ms | 7.3 ms | 45.4 ms | 5.3 ms |
+| cone, 256³ volume, detector 1024² with cells of a quarter of the size, 48 views | 490 ms | 68.1 ms | 1074 ms | 63.9 ms |
+| helix, curved detector (256³ volume, 256 × 128 detector, 360 views, 3 turns) | 77.4 ms | 36.8 ms | 181 ms | 29.1 ms |
+| 2D fan beam, 512², 360 views | | | 4.7 ms | 3.0 ms |
+| 2D fan beam, 1024², 720 views | 20.0 ms | 28.3 ms | 28.1 ms | 22.8 ms |
 
-On the CPU (6 threads) `:voxels` is faster for a cone beam (64³ volume, 90 views: 27 ms against 61 ms),
+Siddon's method takes rays by default for images of one layer. On the CPU (6 threads) Joseph's `:voxels` is faster for a cone beam (64³ volume, 90 views: 27 ms against 61 ms),
 about equal for a helix (27 against 23 ms) and slower for a 2D fan beam (76 against 22 ms), so the
 default there is `:rays`.
 
 The fused normal operator (`normalOperator`) traces rays in both directions: for Joseph on cone256 it
-takes 466 ms, a forward projection followed by a back projection by voxels 113 ms (Siddon: 212 ms
-against 254 ms).
+takes 466 ms, a forward projection followed by a back projection by voxels 113 ms (Siddon: 216 ms
+against 123 ms).
 
 ### Masks (GPU)
 

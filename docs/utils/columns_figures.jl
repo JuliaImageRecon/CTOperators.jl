@@ -1,11 +1,12 @@
-# Figure of the explanation page "Back Projection by Voxels" (CairoMakie), included invisibly by the
-# page. One view of a fan beam and an image of 8 x 8 voxels; the weights come from the package, as back
-# projections of single rays.
+# Figures of the explanation page "Back Projection by Voxels" (CairoMakie), included invisibly by the
+# page.
 
 using CTOperators, CairoMakie
 
 const FIRST, SECOND, BOTH = "#257de0", "#f47230", "#191919"
 
+# One view of a fan beam and an image of 8 x 8 voxels; the weights come from the package, as back
+# projections of single rays.
 function threads_figure(; n=8, nu=11, angle=0.3)
   image = GridGeometry((n, n); center=(0, 0))
   g = circular_cone_beam(; angles=[angle], dso=12, dsd=19.5, nu, nv=1, du=1.9)
@@ -48,5 +49,49 @@ function threads_figure(; n=8, nu=11, angle=0.3)
                        PolyElement(; color=:transparent, strokecolor=BOTH, strokewidth=2)],
          ["first thread", "second thread", "written by both"]; orientation=:horizontal, framevisible=false)
   rowgap!(fig.layout, 4)
+  fig
+end
+
+# Four voxels above each other, seen from the side, and the rays of one detector column that pass them: which
+# voxel gets which part of a ray in Siddon's method, and which voxels share a ray in Joseph's method
+function stack_figure(; K=4, source=(-7.0, 1.6), rows=range(-0.212, 0.288, 6))
+  colors = (FIRST, SECOND)
+  color(k) = 1 <= k <= K ? colors[mod1(k, 2)] : "#cbcac4"          # of voxel k, which covers k - 1 .. k
+  height(slope, x) = source[2] + slope * (x - source[1])
+  fig = Figure(size=(760, 400), fontsize=14, figure_padding=8)
+  for (col, title) in enumerate(("Siddon: split at the faces", "Joseph: split between the centers"))
+    ax = Axis(fig[1, col]; title, aspect=DataAspect(), limits=(-1.9, 2.9, -0.7, K + 0.7))
+    hidedecorations!(ax)
+    hidespines!(ax)
+    for k in 1:K
+      poly!(ax, Rect2f(0, k - 1, 1, 1); color=(color(k), 0.13), strokecolor="#8a8983", strokewidth=1)
+    end
+    for slope in rows
+      lines!(ax, [Point2f(x, height(slope, x)) for x in (-1.6, 2.6)]; color="#cbcac4", linewidth=1)
+      if col == 1
+        z0, z1 = height(slope, 0), height(slope, 1)
+        crossings = [(z - z0) / (z1 - z0) for z in 0:K if min(z0, z1) < z < max(z0, z1)]
+        for (a, b) in zip([0; sort(crossings)], [sort(crossings); 1])
+          k = floor(Int, height(slope, (a + b) / 2)) + 1
+          lines!(ax, [Point2f(x, height(slope, x)) for x in (a, b)]; color=color(k), linewidth=4)
+        end
+      else
+        z = height(slope, 0.5)
+        k = floor(Int, z + 0.5)                                    # between the centers of voxels k and k + 1
+        f = z + 0.5 - k
+        # a circle with the shares of the lower and the upper voxel, from the top
+        for (a, b, c) in ((0, f, color(k + 1)), (f, 1, color(k)))
+          arc = [Point2f(0.5 + 0.13 * sinpi(2t), z + 0.13 * cospi(2t)) for t in range(a, b, 40)]
+          poly!(ax, push!(arc, Point2f(0.5, z)); color=c, strokecolor=BOTH, strokewidth=0.7)
+        end
+      end
+    end
+    if col == 2
+      lines!(ax, [Point2f(0.5, -0.4), Point2f(0.5, K + 0.4)]; color=BOTH, linewidth=1, linestyle=:dash)
+      scatter!(ax, [Point2f(0.5, k - 0.5) for k in 1:K]; color=BOTH, marker=:hline, markersize=22)
+    end
+    text!(ax, Point2f(-1.75, -0.55); text="from the source →", align=(:left, :center), color="#52514e", fontsize=13)
+    text!(ax, Point2f(1.15, K + 0.3); text="z ↑", align=(:left, :center), color="#52514e", fontsize=13)
+  end
   fig
 end

@@ -104,7 +104,7 @@ function backward!(x, op::JosephProjector, y)
   if isnothing(op.buffers)
     launch_rays!(joseph_backward_kernel!, op, vec(x), y)
   else
-    gather_columns!(joseph_columns_kernel!, x, op, y, op.buffers)
+    gather_columns!(joseph_column, x, op, y, op.buffers)
   end
   x
 end

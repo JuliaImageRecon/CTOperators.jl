@@ -6,30 +6,38 @@
 # (https://github.com/roflmaostc/RadonKA.jl, MIT license); the code here is our own.
 #
 # This file has what does not depend on the projection method: which geometries qualify
-# (`column_reach`), the tables of the rays (`ViewRays`, `ColumnRays`), the buffers and the loop over
-# batches of views. The kernels are next to the projectors (joseph/columns.jl).
+# (`column_reach`), the tables of the rays (`ViewRays`, `ColumnRays`), the buffers, the loop over batches of
+# views and the kernel. What a voxel gets from the rays of a detector column is next to the projectors
+# (`siddon_column` in siddon/columns.jl, `joseph_column` in joseph/columns.jl).
 
-# The rays of one view in voxel coordinates (`to_index`): the source p, the height step dz of the rays of
-# the lowest row over their length, and the additional step dv > 0 per row. Rows are numbered 0:nv-1 upwards
-# in voxel coordinates; if the detector columns run downwards, that is against the order of the data: row r is
-# the data row first + r * step (0-based).
+# The rays of one view in voxel coordinates (`to_index`): the source p and the height step dv > 0 of the rays
+# from one row to the next, over their length. Rows are numbered 0:nv-1 upwards in voxel coordinates; if the
+# detector columns run downwards, that is against the order of the data: row r is the data row
+# first + r * step (0-based).
 struct ViewRays{T}
   px::T
   py::T
   pz::T
-  dz::T
   dv::T
   first::Int32
   step::Int32
 end
 
-# The part of the rays of one detector column of a view in the plane: direction (dx, dy), and its inverses
+# The rays of one detector column of a view: their direction (dx, dy) in the plane and its inverses, and the
+# height step dz of the ray of row `level`, the one closest to horizontal. The ray of row r has the step
+# dz + (r - level) dv. Counted from this row, the steps of the nearly horizontal rays are as exact as in the
+# forward projection: for a ray along a boundary between slices, rounding decides on which side it lies, and
+# both projections have to decide the same.
 struct ColumnRays{T}
   dx::T
   dy::T
   invx::T
   invy::T
+  dz::T
+  level::T
 end
+
+@inline height_step(rays::ViewRays, column::ColumnRays, row) = muladd(row - column.level, rays.dv, column.dz)
 
 """
     ColumnBuffers
@@ -56,14 +64,16 @@ function ColumnBuffers(geometry::AbstractDetectorGeometry{T}, reach, viewbatch) 
 end
 
 # The buffers a projector allocates for the back projection by voxels, or `nothing` if it back projects
-# by rays: by the option `backprojection` of `launch`, the device and the geometry
-function column_buffers(launch, name, geometry, grid)
+# by rays: by the option `backprojection` of `launch`, the device and the geometry. `within` is the distance
+# in voxels within which the method gives weight to a ray, at most 1; with `one_layer=false` the option :auto
+# takes rays for images of one layer.
+function column_buffers(launch, name, geometry, grid; within=1, one_layer=true)
   config = isnothing(launch) ? LaunchConfig() : launch
   on_cpu = KA.get_backend(storage_array(geometry)) isa KA.CPU
   config.backprojection === :rays && return nothing
-  config.backprojection === :auto && on_cpu && return nothing
+  config.backprojection === :auto && (on_cpu || !one_layer && grid.dims[3] == 1) && return nothing
   reach = column_reach(geometry, grid)
-  isnothing(reach) || return ColumnBuffers(geometry, reach, config.viewbatch)
+  isnothing(reach) || return ColumnBuffers(geometry, within * reach, config.viewbatch)
   config.backprojection === :auto ||
     throw(ArgumentError("$name: backprojection=:voxels needs a ConeBeam or ArcConeBeam with detector columns " *
                         "along z, the image between source and detector, and rays that run mostly across z"))
@@ -140,15 +150,23 @@ obliqueness(g::ConeBeam, k, source, detector) =
 # Fills the tables of the views k0 .+ (1:na)
 @kernel inbounds = true function column_rays_kernel!(columns, views, grid::VoxelGrid{T}, g, k0) where {T}
   iu, a = @index(Global, NTuple)
-  s, b = cell_ray(g, T(iu), one(T), k0 + a)        # the ray to the first row
-  d, dv = (b - s) ./ grid.deltas, g.v[3, k0+a] / grid.deltas[3]
-  columns[iu, a] = ColumnRays(d[1], d[2], inverse(d[1]), inverse(d[2]))
+  nv = Int32(detectorsize(g)[2])
+  dv = g.v[3, k0+a] / grid.deltas[3]
+  first, step = dv > 0 ? (Int32(0), Int32(1)) : (nv - Int32(1), Int32(-1))
+  s, d = column_ray(grid, g, iu, first, k0 + a)
+  level = clamp(round(-d[3] / abs(dv)), zero(T), T(nv - 1))
+  s, d = column_ray(grid, g, iu, first + unsafe_trunc(Int32, level) * step, k0 + a)
+  columns[iu, a] = ColumnRays(d[1], d[2], inverse(d[1]), inverse(d[2]), d[3], level)
   if iu == 1
     p = to_index(grid, s)
-    nv = Int32(detectorsize(g)[2])
-    views[a] = dv > 0 ? ViewRays(p[1], p[2], p[3], d[3], dv, Int32(0), Int32(1)) :
-               ViewRays(p[1], p[2], p[3], d[3] + (nv - 1) * dv, -dv, nv - Int32(1), Int32(-1))
+    views[a] = ViewRays(p[1], p[2], p[3], abs(dv), first, step)
   end
+end
+
+# the source and the direction in voxel coordinates of the ray to the data row `row` (0-based)
+@inline function column_ray(grid::VoxelGrid{T}, g, iu, row, k) where {T}
+  s, b = cell_ray(g, T(iu), T(row + 1), k)
+  s, (b - s) ./ grid.deltas
 end
 
 # Fills the weighted data of the views k0 .+ (1:na)
@@ -161,10 +179,11 @@ end
   weighted[iu, iv, a] = is_masked(raymask, i) ? zero(T) : T(y[i]) * norm(b - s)
 end
 
-# The back projection by voxels: `kernel(x, weighted_data, columns, views, grid, geometry, box, reach,
-# k0, na, Val(K))` adds the views k0 .+ (1:na) to the image, for the voxels of the bounding box of the image
-# mask.
-function gather_columns!(kernel, x, op, y, buffers::ColumnBuffers)
+# The back projection by voxels, for the voxels of the bounding box of the image mask.
+# `add_column(acc, rays, column, x, y, z, data)` is the method: it adds to `acc` what the K voxels (x, y, z),
+# (x, y, z + 1), ... get from the rays of one detector column, except for the lengths of the rays, which are
+# in the data (a `ColumnData`).
+function gather_columns!(add_column, x, op, y, buffers::ColumnBuffers)
   g = projection_geometry(op)
   backend = KA.get_backend(op)
   nrays(g) == 0 && return x
@@ -177,15 +196,66 @@ function gather_columns!(kernel, x, op, y, buffers::ColumnBuffers)
   small = backend isa KA.CPU || KA.KernelInterface.max_work_group_size(backend) < 64
   launch(k, wg) = isnothing(given) ? (small ? k(backend) : k(backend, wg)) : k(backend, given)
   tabulate!, weight! = launch(column_rays_kernel!, 64), launch(weighted_data_kernel!, 64)
-  gather! = launch(kernel, (8, 8, 1))
+  gather! = launch(gather_columns_kernel!, (8, 8, 1))
   (; weighted_data, columns, views, reach) = buffers
   nu, nv = detectorsize(g)
   for k0 in 0:buffers.nviews:nviews(g)-1
     na = min(buffers.nviews, nviews(g) - k0)
     tabulate!(columns, views, op.grid, g, k0; ndrange=(nu, na))
     weight!(weighted_data, y, g, ray_mask(op), k0; ndrange=(nu, nv, na))
-    gather!(image, weighted_data, columns, views, op.grid, g, (first, n), reach, Int32(k0), Int32(na), Val(K);
-            ndrange=range)
+    gather!(image, weighted_data, columns, views, op.grid, g, (first, n), reach, Int32(k0), Int32(na), Val(K),
+            add_column; ndrange=range)
   end
   x
 end
+
+# Adds the views k0 .+ (1:na) to the image; box = (first voxel, numbers of voxels)
+@kernel inbounds = true function gather_columns_kernel!(x, @Const(weighted_data), @Const(columns), @Const(views),
+                                                        grid::VoxelGrid{T}, g, box, reach, k0, na, ::Val{K},
+                                                        add_column) where {T,K}
+  jx, jy, jz = @index(Global, NTuple)
+  first, n = box
+  ix, iy = first[1] + jx - 1, first[2] + jy - 1
+  iz = first[3] + (jz - 1) * K                     # the lowest of the K voxels
+  acc = visit_columns(add_column, ntuple(_ -> zero(T), Val(K)), weighted_data, columns, views, grid, g, ix, iy, iz,
+                      reach, k0, na)
+  for m in 1:K
+    if (jz - 1) * K + m <= n[3]
+      x[ix, iy, iz+m-1] += acc[m]
+    end
+  end
+end
+
+@inline function visit_columns(add_column, acc::NTuple{K,T}, weighted_data, columns, views, grid::VoxelGrid{T}, g,
+                               ix, iy, iz, reach, k0, na) where {K,T}
+  nu, nv = Int32.(detectorsize(g))
+  unit = one(Int32)
+  x, y, z = T(ix), T(iy), T(iz)
+  wx = grid.first[1] + (x - 1) * grid.deltas[1]
+  wy = grid.first[2] + (y - 1) * grid.deltas[2]
+  for a in unit:na
+    @inbounds rays, height = views[a], g.source[3, k0+a]
+    # the detector columns whose rays can pass the voxels
+    hit = project_point(g, SVector(wx, wy, height), k0 + a)
+    r = reach * hit.magnification
+    first = unsafe_trunc(Int32, ceil(clamp(hit.cu - r, one(T), T(nu + 1))))
+    last = unsafe_trunc(Int32, floor(clamp(hit.cu + r, zero(T), T(nu))))
+    for iu in first:last
+      data = ColumnData(weighted_data, iu + nu * (rays.first + nv * (a - unit)), nu * rays.step, nv)
+      acc = add_column(acc, rays, @inbounds(columns[iu, a]), x, y, z, data)
+    end
+  end
+  acc
+end
+
+# The weighted data of one detector column, data[row] for the rows 0:nv-1 upwards
+struct ColumnData{A}
+  values::A
+  base::Int32      # index of row 0
+  stride::Int32
+  nv::Int32
+end
+Base.@propagate_inbounds Base.getindex(data::ColumnData, row) = data.values[data.base+data.stride*row]
+
+# the first row (0-based) at or above the row index t, within 0:nv
+@inline first_row(data::ColumnData, t::T) where {T} = unsafe_trunc(Int32, ceil(clamp(t, zero(T), T(data.nv))))

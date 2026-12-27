@@ -11,8 +11,8 @@
 # the results stay the same up to rounding (see [Effect](@ref launch-effect)). These choices are not
 # part of [Siddon's Method](@ref) or [Joseph's Method](@ref). This page describes what CTOperators.jl
 # does by default and how to change it with a [`LaunchConfig`](@ref). It is about threads that take rays;
-# on GPUs, [`JosephProjector`](@ref) can also back project with threads that take voxels, see [Back
-# Projection by Voxels](@ref).
+# on GPUs, [`SiddonProjector`](@ref) and [`JosephProjector`](@ref) can also back project with threads that
+# take voxels, see [Back Projection by Voxels](@ref).
 
 using CTOperators
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "launch_figures.jl")) #hide
@@ -56,6 +56,12 @@ nothing #hide
 # read the same layers, while tiles of one view go through the whole image again in every view (the
 # order of the bars). In a helical scan the layers of a row change from view to view, which reduces
 # both effects.
+#
+# The angle between the views matters as well. Within a layer, the rays of neighboring views read
+# nearly the same voxels if the views are 1° apart, and mostly different ones if they are 10° apart.
+# So scans with few views take longer per view, and so do interleaved subsets of the views (see [Use
+# Ordered Subsets and Normalizations](@ref)). This comes from the geometry, and another order of the
+# rays makes up for only a small part of it.
 #
 # Tiles only apply to detector geometries. The rays of a [`RayList`](@ref) are always traced in data
 # order, since neighboring entries of a list need not be neighboring rays.

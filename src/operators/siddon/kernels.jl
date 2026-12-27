@@ -14,7 +14,8 @@
 # not add up along the ray. Simultaneous crossings give zero-length segments.
 # A ray almost parallel to a plane has a large invd and offset that cancel, so the rounded crossing can
 # lie before the current position (in Float32 by far more than the length of the ray). `clamp` keeps
-# alpha from going back: no segment has a negative length.
+# alpha from going back: no segment has a negative length. The first crossing on each axis is computed
+# without this cancellation; such a ray crosses no further plane of the axis within the volume.
 #
 # No closures in this code: a closure capturing a variable that is reassigned (the loop state) is
 # boxed and the kernel no longer compiles for GPUs.
@@ -57,7 +58,7 @@ end
 # to have no crossings (alpha = Inf; their invd is never used).
 @inline inverse(d) = iszero(d) ? zero(d) : inv(d)
 @inline crossing_offset(p, d) = iszero(d) ? zero(d) : (oftype(d, 0.5) - p) / d
-@inline crossing(w, invd, offset, d) = iszero(d) ? typemax(d) : muladd(w, invd, offset)
+@inline first_crossing(w, p, d) = iszero(d) ? typemax(d) : (w + oftype(d, 0.5) - p) / d
 
 @inline function siddon_traverse(action, dims::NTuple{3,I}, p::SVector{3,T}, d::SVector{3,T}, len, amin, amax) where {I,T}
   s = sign.(d)
@@ -66,7 +67,7 @@ end
   plane = map(first_plane, vox, s)
   invd = map(inverse, d)
   offset = map(crossing_offset, p, d)
-  alpha = map(crossing, plane, invd, offset, d)
+  alpha = map(first_crossing, plane, p, d)
   # The loop state in scalars, one branch per axis: indexing the small vectors with a run-time axis
   # would keep them in memory instead of registers, several times slower per step.
   nx, ny, nz = dims

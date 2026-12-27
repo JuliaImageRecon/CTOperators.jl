@@ -1,4 +1,4 @@
-# The back projection by voxels (operators/columns.jl, joseph/columns.jl) against the one by rays
+# The back projection by voxels (operators/columns.jl and columns.jl of Siddon and Joseph) against the one by rays
 
 @testsnippet Columns begin
   using LinearAlgebra, Random, Adapt
@@ -17,31 +17,39 @@
   uses_voxels(op) = !isnothing(op.buffers)
 end
 
-@testitem "columns: equal to the back projection by rays" tags = [:joseph, :gpu] setup = [Backends, Columns] begin
+@testitem "columns: equal to the back projection by rays" tags = [:siddon, :joseph, :gpu] setup = [Backends, Columns] begin
   Random.seed!(1)
   image = column_image()
   flipped = GridGeometry((12, 11, 18); spacing=(1.0, 1.1, 0.9), direction=[-1 0 0; 0 1 0; 0 0 -1])
   # even numbers of voxels, odd numbers of cells: rays along planes between voxels and rows at voxel centers
   centered = GridGeometry((12, 12, 17); center=(0, 0, 0))
+  even = GridGeometry((12, 12, 18); center=(0, 0, 0))
   slice, fan = GridGeometry((12, 11); center=(0.1, 0.2)), circular_cone_beam(; angles, settings..., nv=1)
   problems = [("flat", image, circular()), ("arc", image, circular(; detector=:arc)), ("helix", image, helical()),
               ("helix, arc", image, helical(; detector=:arc)), ("offset detector", image, circular(; offset_u=5.3)),
               ("fine rows", image, circular(; dv=0.7)), ("coarse rows", image, circular(; nv=5, dv=6.1)),
               ("rows downwards", image, downwards(circular())), ("flipped image", flipped, helical()),
-              ("rows at voxel centers", centered, circular(; du=2.0, dv=2.0)), ("2D", slice, fan)]
-  for (name, im, g) in problems, arrayType in arrayTypes, T in floatTypes
-    @testset "$name, $arrayType{$T}" begin
+              ("rows at voxel centers", centered, circular(; du=2.0, dv=2.0)), ("2D", slice, fan),
+              # rays along boundaries between slices, whose heights round differently in every view
+              ("rows at slice boundaries", even, circular(; du=2.0, dv=2.0)),
+              ("rows at slice boundaries, helix", even, helical(; pitch=4, du=2.0, dv=2.0)),
+              ("rows at slice boundaries, helix, arc", even, helical(; pitch=4, du=2.0, dv=2.0, detector=:arc)),
+              # several rows that cross the same face of a voxel
+              ("very fine rows", image, circular(; nv=121, dv=0.25))]
+  projectors = (SiddonProjector, JosephProjector)
+  for P in projectors, (name, im, g) in problems, arrayType in arrayTypes, T in floatTypes
+    @testset "$P, $name, $arrayType{$T}" begin
       y = adapt(arrayType, rand(T, datasize(g)))
       imagemask = rand(size(im)...) .> 0.2
       imagemask[1:3, :, :] .= false                  # a bounding box smaller than the image
       for masks in ((;), (; imagemask, raymask=rand(datasize(g)...) .> 0.2))
-        rays = JosephProjector(im, g; eltype=T, storage=arrayType, launch=RAYS, masks...)
-        voxels = JosephProjector(im, g; eltype=T, storage=arrayType, launch=VOXELS, masks...)
+        rays = P(im, g; eltype=T, storage=arrayType, launch=RAYS, masks...)
+        voxels = P(im, g; eltype=T, storage=arrayType, launch=VOXELS, masks...)
         x = adjoint(voxels) * y
         @test uses_voxels(voxels) && !uses_voxels(rays)
         @test isapprox(Array(x), Array(adjoint(rays) * y); rtol=100eps(T))
         # the rays as a list, without any knowledge of the detector
-        raylist = JosephProjector(im, RayList(g); eltype=T, storage=arrayType, masks...)
+        raylist = P(im, RayList(g); eltype=T, storage=arrayType, masks...)
         @test isapprox(vec(Array(x)), Array(adjoint(raylist) * vec(y)); rtol=100eps(T))
         @test test_adjoint(voxels, raylist, x, y)
         # a second back projection overwrites the image
@@ -51,15 +59,17 @@ end
   end
 end
 
-@testitem "columns: masked data" tags = [:joseph] setup = [Columns] begin
+@testitem "columns: masked data" tags = [:siddon, :joseph] setup = [Columns] begin
   g = circular()
   raymask = trues(datasize(g)); raymask[4, :, 2] .= false
   y = ones(datasize(g)); y[4, :, 2] .= NaN           # never read into the image
-  op = JosephProjector(column_image(), g; launch=VOXELS, raymask)
-  @test all(isfinite, adjoint(op) * y)
+  for P in (SiddonProjector, JosephProjector)
+    op = P(column_image(), g; launch=VOXELS, raymask)
+    @test all(isfinite, adjoint(op) * y)
+  end
 end
 
-@testitem "columns: geometries" tags = [:joseph] setup = [Columns] begin
+@testitem "columns: geometries" tags = [:siddon, :joseph] setup = [Columns] begin
   image = column_image()
   works(g, im=image, T=Float32) = !isnothing(column_reach(adapt(Array{T}, g), VoxelGrid{T}(im)))
   c = circular()
@@ -78,21 +88,23 @@ end
   @test !works(parallel_beam(; angles, nu=19, nv=17, du=1.0)) && !works(RayList(c))
 end
 
-@testitem "columns: configuration" tags = [:joseph, :gpu] setup = [Backends, Columns] begin
+@testitem "columns: configuration" tags = [:siddon, :joseph, :gpu] setup = [Backends, Columns] begin
   image, g = column_image(), helical()
   tilted = ConeBeam(g.source, g.center, g.v, g.u; nu=17, nv=19)
-  for arrayType in arrayTypes
+  for P in (SiddonProjector, JosephProjector), arrayType in arrayTypes
     gpu = !(KA.get_backend(adapt(arrayType, zeros(1))) isa KA.CPU)
     y = adapt(arrayType, rand(Float32, datasize(g)))
     # by default on GPUs, where the geometry allows it
-    op = JosephProjector(image, g; storage=arrayType)
+    op = P(image, g; storage=arrayType)
     @test uses_voxels(op) == gpu
     @test isconcretetype(fieldtype(typeof(op), :buffers))
-    @test !uses_voxels(JosephProjector(image, tilted; storage=arrayType))
+    slice = P(GridGeometry((12, 11); center=(0, 0)), circular(; nv=1); storage=arrayType)
+    @test uses_voxels(slice) == (gpu && P === JosephProjector)
+    @test !uses_voxels(P(image, tilted; storage=arrayType))
     # the size of the buffer; the results do not depend on the batches
     x = Array(adjoint(op) * y)
     for viewbatch in (1, 5, 100)
-      batched = JosephProjector(image, g; storage=arrayType, launch=LaunchConfig(; backprojection=:voxels, viewbatch))
+      batched = P(image, g; storage=arrayType, launch=LaunchConfig(; backprojection=:voxels, viewbatch))
       @test isapprox(Array(adjoint(batched) * y), x; rtol=100eps(Float32))
       @test length(batched.buffers.weighted_data) == 19 * 17 * min(viewbatch, 8)
       # subsets and adapted projectors have their own buffers
@@ -106,7 +118,7 @@ end
   @test_throws ArgumentError JosephProjector(image, tilted; launch=VOXELS)
   @test_throws ArgumentError LaunchConfig(; backprojection=:voxel)
   @test_throws ArgumentError LaunchConfig(; viewbatch=0)
-  @test_throws ArgumentError SiddonProjector(image, g; launch=VOXELS)
+  @test_throws ArgumentError SiddonProjector(image, tilted; launch=VOXELS)
   @test_throws ArgumentError DistanceDrivenProjector(image, g; launch=VOXELS)
   @test_throws ArgumentError VoxelDrivenProjector(image, g; launch=RAYS)
   @test VoxelDrivenProjector(image, g; launch=VOXELS) isa VoxelDrivenProjector

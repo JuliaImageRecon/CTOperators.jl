@@ -29,12 +29,13 @@ device. Pass it to a projector with the keyword `launch`.
   the device). `nothing` derives it: for tiles `tu * tv * tk`, one tile per workgroup, if the device
   allows workgroups that large; otherwise the choice of KernelAbstractions.jl. A number is used as
   given; one the device or the kernel does not allow gives an error when the projector runs.
-* `backprojection`: how [`JosephProjector`](@ref) back projects. `:rays` runs one thread per ray, which
-  adds to the voxels with atomic operations, for every geometry. `:voxels` runs one thread per 16
-  voxels along `z`, which collects the rays that pass them, without atomic operations; it needs a cone
-  beam whose detector columns run along `z` and gives an `ArgumentError` for other geometries. `:auto`
-  takes `:voxels` on GPUs for the geometries that allow it, else `:rays`. The results are the same up
-  to rounding. The other projectors have only one way and accept `:auto` and their own (`:voxels` for
+* `backprojection`: how [`SiddonProjector`](@ref) and [`JosephProjector`](@ref) back project. `:rays`
+  runs one thread per ray, which adds to the voxels with atomic operations, for every geometry.
+  `:voxels` runs one thread per 16 voxels along `z`, which collects the rays that pass them, without
+  atomic operations; it needs a cone beam whose detector columns run along `z` and gives an
+  `ArgumentError` for other geometries. `:auto` takes `:voxels` on GPUs for the geometries that allow
+  it, else `:rays` (also in Siddon's method for images of one layer). The results are the same up to
+  rounding. The other projectors have only one way and accept `:auto` and their own (`:voxels` for
   [`VoxelDrivenProjector`](@ref), `:rays` for the rest). See [Back Projection by Voxels](@ref).
 * `viewbatch`: the number of views that the back projection by voxels takes at a time. It holds a buffer of
   this many views of projection data.

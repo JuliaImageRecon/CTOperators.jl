@@ -4,7 +4,10 @@
 
 Projector with Siddon's method: the weight of a voxel for a ray is the exact length of the ray
 inside the voxel (Siddon 1985), computed incrementally as in Jacobs et al. 1998. Works with every
-[`AbstractProjectionGeometry`](@ref). The back projection is the exact adjoint.
+[`AbstractProjectionGeometry`](@ref). The back projection is the exact adjoint. On GPUs, for cone beams
+whose detector columns run along `z`, it runs one thread per 16 voxels instead of one per ray, which is
+faster (see [Back Projection by Voxels](@ref)). It then holds a buffer for the data of a few views
+(`viewbatch` of [`LaunchConfig`](@ref)), so it must not be applied by several tasks at once.
 
 Keywords:
 
@@ -41,7 +44,8 @@ z = adjoint(op) * y        # back projection
   calculate the exact radiological path through a pixel or voxel space", J. Comput. Inf.
   Technol. 6(1), 89–94, 1998.
 """
-struct SiddonProjector{T,G<:AbstractProjectionGeometry{T},B<:KA.Backend,I<:GridGeometry,L<:Union{Nothing,LaunchConfig},M<:ProjectorMasks,V<:VoxelGrid{T}} <: AbstractProjector{T,G}
+struct SiddonProjector{T,G<:AbstractProjectionGeometry{T},B<:KA.Backend,I<:GridGeometry,L<:Union{Nothing,LaunchConfig},
+                       M<:ProjectorMasks,V<:VoxelGrid{T},C<:Union{Nothing,ColumnBuffers{T}}} <: AbstractProjector{T,G}
   image::I
   grid::V
   geometry::G
@@ -49,6 +53,7 @@ struct SiddonProjector{T,G<:AbstractProjectionGeometry{T},B<:KA.Backend,I<:GridG
   launch::L
   masks::M
   tile::NTuple{3,Int}   # see launch_tile
+  buffers::C            # of the back projection by voxels, `nothing` if it goes by rays
 end
 
 function SiddonProjector(image::GridGeometry, geometry::AbstractProjectionGeometry; imagemask=nothing,
@@ -65,12 +70,14 @@ SiddonProjector(image::GridGeometry, geometry; kwargs...) =
 function siddon_projector(image::GridGeometry, geometry::AbstractProjectionGeometry{T}, launch, imagemask,
                           raymask) where {T}
   check_ray_layout(launch, "SiddonProjector")
-  check_backprojection(launch, "SiddonProjector", :rays)
   g = one_layer(image) ? in_plane(geometry) : geometry
   backend = KA.get_backend(storage_array(g))
   grid = VoxelGrid{T}(image, imagemask)
   SiddonProjector(image, grid, g, backend, launch, ProjectorMasks(image, g, imagemask, raymask),
-                  default_tile(g, grid))
+                  default_tile(g, grid),
+                  # A ray that passes a voxel is at most half a diagonal, 0.71 voxels, away from its center.
+                  # For images of one layer, rays are faster (measured for a fan beam of 1024² pixels).
+                  column_buffers(launch, "SiddonProjector", g, grid; within=0.72, one_layer=false))
 end
 
 projection_geometry(op::SiddonProjector) = op.geometry
@@ -86,8 +93,13 @@ forward!(y, op::SiddonProjector, x) = launch_rays!(siddon_forward_kernel!, op, y
 
 function backward!(x, op::SiddonProjector, y)
   fill!(x, zero(eltype(x)))
-  launch_rays!(siddon_backward_kernel!, op, vec(x), y)
+  if isnothing(op.buffers)
+    launch_rays!(siddon_backward_kernel!, op, vec(x), y)
+  else
+    gather_columns!(siddon_column, x, op, y, op.buffers)
+  end
   x
 end
 
 include("kernels.jl")
+include("columns.jl")

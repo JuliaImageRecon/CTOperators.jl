@@ -82,7 +82,9 @@ nothing #hide
 #   of any size, also anisotropic or with flipped axes, need no special cases.
 # - The forward projection runs one thread per data element and sums the weighted voxel values. The
 #   back projection follows the same rays and adds the weighted value of the ray to every voxel it
-#   visits with an atomic addition, because rays of different threads meet in the same voxels.
+#   visits with an atomic addition, because rays of different threads meet in the same voxels. On
+#   GPUs, for many cone-beam scans, it runs one thread per 16 voxels instead, without atomic
+#   additions; see [Back Projection by Voxels](@ref).
 # - A ray that lies exactly in a plane between two voxels is ambiguous: its line integral could be
 #   taken from either side. Siddon's method takes the side that the rounding gives, which may differ
 #   between Float32 and Float64 or between devices.

@@ -86,8 +86,8 @@
 #
 # - The ray-driven projectors (Siddon, Joseph, distance-driven) run one thread per ray: their
 #   forward projections need no atomic operations, their back projections add into the image from
-#   many rays at once with atomic additions. For many cone-beam scans, Joseph's
-#   back projection runs one thread per 16 voxels instead, without atomic additions (see [Back
+#   many rays at once with atomic additions. For many cone-beam scans, the back projections of Siddon's
+#   and Joseph's method run one thread per 16 voxels instead, without atomic additions (see [Back
 #   Projection by Voxels](@ref)). The voxel-driven projector is the reverse of the ray-driven ones:
 #   one thread per voxel or run of voxels, atomic additions in the forward projection, none in the
 #   back projection.
@@ -97,7 +97,7 @@
 #   tile per workgroup; runs of 2 voxels) were chosen on an AMD Radeon RX 7900 XT. See
 #   [Workgroups, Ray Order and Runs of Voxels](@ref).
 # - The memory of a projector is the geometry (a few numbers per view for detector geometries, two
-#   points per ray for ray lists) and the masks. If Joseph's back projection takes voxels, it also
+#   points per ray for ray lists) and the masks. If Siddon's or Joseph's back projection takes voxels, it also
 #   holds a buffer with the data of 16 views (`viewbatch` of [`LaunchConfig`](@ref)); such a projector must not be applied by several tasks at once.
 # - Creating a projector is cheap; for ordered subsets, create the projectors of all subsets once
 #   (see [Use Ordered Subsets and Normalizations](@ref)).
