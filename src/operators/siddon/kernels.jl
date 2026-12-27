@@ -12,6 +12,9 @@
 # counter one apart, shifting all later voxels of that axis.
 # Plane crossings are computed from the plane index rather than accumulated, so rounding errors do
 # not add up along the ray. Simultaneous crossings give zero-length segments.
+# A ray almost parallel to a plane has a large invd and offset that cancel, so the rounded crossing can
+# lie before the current position (in Float32 by far more than the length of the ray). `clamp` keeps
+# alpha from going back: no segment has a negative length.
 #
 # No closures in this code: a closure capturing a variable that is reassigned (the loop state) is
 # boxed and the kernel no longer compiles for GPUs.
@@ -81,19 +84,19 @@ end
   # every iteration crosses one plane: at most sum(dims) + 3 crossings (bounds NaN rays too)
   for _ in unit:nx+ny+nz+I(3)
     if ax <= ay && ax <= az
-      anext = min(ax, amax)
+      anext = clamp(ax, acur, amax)
       acc = visit(action, acc, lin, (anext - acur) * len)
       (anext >= amax || !(unit <= ix + sx <= nx)) && break
       ix += sx; lin += lx; wx += fx
       ax = muladd(wx, invd[1], offset[1])
     elseif ay <= az
-      anext = min(ay, amax)
+      anext = clamp(ay, acur, amax)
       acc = visit(action, acc, lin, (anext - acur) * len)
       (anext >= amax || !(unit <= iy + sy <= ny)) && break
       iy += sy; lin += ly; wy += fy
       ay = muladd(wy, invd[2], offset[2])
     else
-      anext = min(az, amax)
+      anext = clamp(az, acur, amax)
       acc = visit(action, acc, lin, (anext - acur) * len)
       (anext >= amax || !(unit <= iz + sz <= nz)) && break
       iz += sz; lin += lz; wz += fz

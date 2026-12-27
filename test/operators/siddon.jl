@@ -168,3 +168,29 @@ end
   y32 = SiddonProjector(image, g; eltype=Float32) * Float32.(x)
   @test maximum(abs.(y32 .- y64)) < 1e-4 * maximum(y64)
 end
+
+@testitem "Siddon: rays almost along a voxel boundary" tags = [:siddon] begin
+  using Random
+  # an even number of voxels and an odd number of cells: central rays run along a plane between voxels up
+  # to rounding, and the rounded crossings of that plane can lie anywhere on the ray
+  for n in (40, 128), scan in (:circular, :helical)
+    image = GridGeometry((n, n, 8); center=(0, 0, 0))
+    settings = (; dso=2n, dsd=4n, nu=n + 1, nv=9, du=2.0, dv=2.0)
+    g = scan === :circular ? circular_cone_beam(; angles=range(0, 2pi, 25)[1:24], settings...) :
+        helical_cone_beam(; angles=range(0, 4pi, 25), pitch=4, z0=-4, settings...)
+    op = SiddonProjector(image, g)
+    chords = op * ones(Float32, size(image))
+    # no negative lengths: images of values in [0, 1] give at most the length of the ray in the image
+    for seed in 1:3
+      y = op * rand(MersenneTwister(seed), Float32, size(image))
+      @test all(>=(0), y)
+      @test all(y .<= chords .* 1.001f0 .+ 1f-3)
+    end
+    @test all(>=(0), adjoint(op) * ones(Float32, datasize(g)))
+    # the ray may count for the voxels on either side of the plane; both sides together do not depend on that
+    pairs(x) = x .+ reverse(x; dims=1) .+ reverse(x; dims=2) .+ reverse(x; dims=(1, 2))
+    x32 = adjoint(op) * ones(Float32, datasize(g))
+    x64 = adjoint(SiddonProjector(image, g; eltype=Float64)) * ones(datasize(g))
+    @test pairs(x32) ≈ pairs(x64) rtol=1e-4
+  end
+end
