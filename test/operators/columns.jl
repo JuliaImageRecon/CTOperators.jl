@@ -59,6 +59,43 @@ end
   end
 end
 
+@testitem "columns: several rays per cell" tags = [:siddon, :joseph, :gpu] setup = [Backends, Columns] begin
+  Random.seed!(1)
+  image = column_image()
+  # the source of every view moved within the plane and along z, the detector left where it is
+  moved(g) = ConeBeam(g.source .+ 0.4 .* g.u ./ 1.97 .+ [0, 0, 0.3], g.center, g.u, g.v; nu=g.nu, nv=g.nv)
+  geometries = [("flat", circular()), ("arc", circular(; detector=:arc)), ("helix, arc", helical(; detector=:arc)),
+                ("rows downwards", downwards(circular())), ("moved source", moved(circular()))]
+  samplings = (DetectorSampling(RegularPoints(2, 3)),
+               DetectorSampling(Points([-0.4 0.3 0.0; 0.1 0.45 -0.2]); weights=GaussianWeights(0.3)))
+  for P in (SiddonProjector, JosephProjector), (name, g) in geometries, detector in samplings,
+      arrayType in arrayTypes, T in floatTypes
+    @testset "$P, $name, $(nameof(typeof(detector.points))), $arrayType{$T}" begin
+      y = adapt(arrayType, rand(T, datasize(g)))
+      masks = (; imagemask=rand(size(image)...) .> 0.2, raymask=rand(datasize(g)...) .> 0.2)
+      rays, voxels = (sampled(P(image, g; eltype=T, storage=arrayType, launch, masks...); detector) for launch in (RAYS, VOXELS))
+      @test uses_voxels(voxels) && !uses_voxels(rays)
+      x = adjoint(voxels) * y
+      @test isapprox(Array(x), Array(adjoint(rays) * y); rtol=100eps(T))
+      @test test_adjoint(voxels, voxels, x, y)
+      part = subset(voxels, 2:3)
+      @test uses_voxels(part)
+      @test isapprox(Array(adjoint(part) * y[:, :, 2:3]), Array(adjoint(subset(rays, 2:3)) * y[:, :, 2:3]); rtol=100eps(T))
+    end
+  end
+  # geometries whose rays do not form such columns, or that do not say so, go by rays
+  c = circular(; detector=:arc)
+  for g in (parallel_beam(; angles, nu=19, nv=17, du=1.0), CTOperators.Shifted(c, zeros(2, 8)))
+    cells = CTOperators.CellSampled(g, RegularPoints(2))
+    @test isnothing(column_reach(cells, VoxelGrid{Float32}(image)))
+    @test !uses_voxels(SiddonProjector(image, cells; launch=LaunchConfig()))
+  end
+  # points that differ between the cells have no columns of rays
+  jittered = CTOperators.CellSampled(circular(), JitteredPoints(2; seed=1))
+  @test isnothing(column_reach(jittered, VoxelGrid{Float32}(image)))
+  @test_throws ArgumentError SiddonProjector(image, jittered; launch=VOXELS)
+end
+
 @testitem "columns: masked data" tags = [:siddon, :joseph] setup = [Columns] begin
   g = circular()
   raymask = trues(datasize(g)); raymask[4, :, 2] .= false

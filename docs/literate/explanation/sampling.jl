@@ -101,9 +101,11 @@ nothing #hide
 #
 # * **In its kernel** ("fused"): Siddon's and Joseph's methods sample the detector cells in their
 #   kernels. Each thread handles one data element and traces its `K` rays; the operator is a
-#   projector on a geometry with several rays per cell.
-# * **One projector per sample** ("sequential"): every other projector. `sampled` builds a projector on a shifted geometry for each sample and sums them with
-#   their weights per view in a [`SampleSum`](@ref). It costs `K` projections and holds one data and
+#   projector on a geometry with several rays per cell. On GPUs, the back projection of points that
+#   are the same in every cell can go by voxels instead (see [Back Projection by Voxels](@ref)).
+# * **One projector per sample** ("sequential"): every other projector. `sampled` builds a projector
+#   on a shifted geometry for each sample and sums them with their weights per view in a
+#   [`SampleSum`](@ref). It costs `K` projections and holds one data and
 #   one image buffer. Shifting a geometry moves all its cells alike, so sequential detector sampling
 #   needs points that are the same in every cell ([`CTOperators.varies_per_cell`](@ref)); jittered
 #   and random points need a projector that samples in its kernel.

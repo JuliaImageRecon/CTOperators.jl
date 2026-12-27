@@ -189,6 +189,14 @@ that of 1024². Images of one layer therefore take `:rays` by default. On the CP
 about equal for a helix (27 against 23 ms) and slower for a 2D fan beam (76 against 22 ms), so the
 default there is `:rays`.
 
+Several rays per cell, `sampled(op; detector=DetectorSampling(RegularPoints(2)))` with 2 × 2 rays, 256³
+volume, 256² detector, 72 views at 1° (2026-12-27, minimum of 4 runs), back projection:
+
+| detector | Siddon `:rays` | Siddon `:voxels` | Joseph `:rays` | Joseph `:voxels` |
+|---|---|---|---|---|
+| flat | 145 ms | 58 ms | 322 ms | 41 ms |
+| curved | 144 ms | 61 ms | 319 ms | 44 ms |
+
 ### Masks (GPU)
 
 AMD Radeon RX 7900 XT, Float32, cone256 (256³ volume, 256² detector, 360 views), minimum time,

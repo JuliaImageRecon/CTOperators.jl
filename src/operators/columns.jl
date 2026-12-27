@@ -37,6 +37,51 @@ struct ColumnRays{T}
   level::T
 end
 
+# Ray k of every detector cell of a `CellSampled` geometry whose points are the same in all cells of a view.
+# These rays are those of the unsampled geometry with the detector shifted, so they form columns, too.
+struct ColumnSample{G<:CellSampled}
+  cells::G
+  k::Int
+end
+
+Adapt.adapt_structure(to, s::ColumnSample) = ColumnSample(adapt(to, s.cells), s.k)
+detectorsize(s::ColumnSample) = detectorsize(s.cells)
+nviews(s::ColumnSample) = nviews(s.cells)
+
+@inline sample_offset(g::CellSampled, view, k) = subray_offset(g, (1, 1, view, full_view(g.views, view)), k)
+
+@inline function cell_ray(s::ColumnSample, cu, cv, view)
+  du, dv = sample_offset(s.cells, view, s.k)
+  cell_ray(s.cells.geometry, cu + du, cv + dv, view)
+end
+
+@inline function project_point(s::ColumnSample, p, view)
+  h = project_point(s.cells.geometry, p, view)
+  du, dv = sample_offset(s.cells, view, s.k)
+  DetectorHit(h.cu - du, h.cv - dv, h.density, h.magnification, h.rowsize, h.ok)
+end
+
+# The geometries of one ray per cell that a back projection by voxels sums over
+column_samples(g::Union{ConeBeam,ArcConeBeam}) = (g,)
+column_samples(g::CellSampled) = [ColumnSample(g, k) for k in 1:nsubrays(g)]
+
+# the weight of the rays of a sample, normalized over the rays of a cell as in `trace_element`
+@inline sample_weight(g::Union{ConeBeam,ArcConeBeam}, view, ::Type{T}) where {T} = one(T)
+@inline function sample_weight(s::ColumnSample, view, ::Type{T}) where {T}
+  cell = (1, 1, view, full_view(s.cells.views, view))
+  total = zero(T)
+  for k in 1:nsubrays(s.cells)
+    total += T(cell_weight(s.cells, cell, k))
+  end
+  T(cell_weight(s.cells, cell, s.k)) / total
+end
+
+# the heights of the source and of a step of one row, in a geometry with detector columns along z
+@inline source_height(g::Union{ConeBeam,ArcConeBeam}, view) = @inbounds g.source[3, view]
+@inline row_height(g::Union{ConeBeam,ArcConeBeam}, view) = @inbounds g.v[3, view]
+@inline source_height(s::ColumnSample, view) = source_height(s.cells.geometry, view)
+@inline row_height(s::ColumnSample, view) = row_height(s.cells.geometry, view)
+
 @inline height_step(rays::ViewRays, column::ColumnRays, row) = muladd(row - column.level, rays.dv, column.dz)
 
 """
@@ -55,7 +100,7 @@ struct ColumnBuffers{T,A<:AbstractArray{T,3},C<:AbstractMatrix{ColumnRays{T}},V<
   reach::T
 end
 
-function ColumnBuffers(geometry::AbstractDetectorGeometry{T}, reach, viewbatch) where {T}
+function ColumnBuffers(geometry::AbstractProjectionGeometry{T}, reach, viewbatch) where {T}
   backend = KA.get_backend(storage_array(geometry))
   nu, nv = detectorsize(geometry)
   n = clamp(nviews(geometry), 1, viewbatch)
@@ -76,7 +121,8 @@ function column_buffers(launch, name, geometry, grid; within=1)
   isnothing(reach) || return ColumnBuffers(geometry, within * reach, config.viewbatch)
   config.backprojection === :auto ||
     throw(ArgumentError("$name: backprojection=:voxels needs a ConeBeam or ArcConeBeam with detector columns " *
-                        "along z, the image between source and detector, and rays that run mostly across z"))
+                        "along z, the image between source and detector, rays that run mostly across z, and the " *
+                        "same points in every cell"))
   nothing
 end
 
@@ -87,15 +133,24 @@ Whether the back projection by voxels works for `geometry` and the image `grid`,
 voxel it has to look: the rays that pass a point `p` of the image within one voxel along `x` or `y`
 have detector positions within `reach * magnification` cells of the projection of `p`
 ([`CTOperators.project_point`](@ref)). `nothing` if it does not work. It needs a [`ConeBeam`](@ref) or
-[`ArcConeBeam`](@ref) and, in every view,
+[`ArcConeBeam`](@ref), also with several rays per cell at points that are the same in all cells of a view
+([`CTOperators.varies_per_cell`](@ref)), and, in every view,
 
 * detector columns along `z` and rows perpendicular to `z`, up to the rounding of the voxel coordinates,
 * the image between the source and the detector, more than two voxels away from the source,
 * rays that advance at least as many voxels along `x` or `y` as along `z`.
 """
-column_reach(geometry, grid::VoxelGrid) = nothing
+column_reach(geometry, grid::VoxelGrid; margin=0.0) = nothing
 
-function column_reach(geometry::Union{ConeBeam{T},ArcConeBeam{T}}, grid::VoxelGrid) where {T}
+function column_reach(geometry::CellSampled, grid::VoxelGrid)
+  varies_per_cell(geometry.points) && return nothing
+  host = adapt(Array, geometry)
+  offsets = [sample_offset(host, view, k) for view in 1:nviews(host), k in 1:nsubrays(host)]
+  column_reach(geometry.geometry, grid; margin=maximum(o -> Float64(max(abs(o[1]), abs(o[2]))), offsets; init=0.0))
+end
+
+# `margin`: how far the rays end beyond the centers of the cells, in cells
+function column_reach(geometry::Union{ConeBeam{T},ArcConeBeam{T}}, grid::VoxelGrid; margin=0.0) where {T}
   g = adapt(Array{Float64}, geometry)
   deltas = abs.(Float64.(grid.deltas))
   first, steps = Float64.(grid.first), Float64.(grid.deltas)
@@ -105,14 +160,14 @@ function column_reach(geometry::Union{ConeBeam{T},ArcConeBeam{T}}, grid::VoxelGr
   tolerance = eps(T) * maximum(grid.dims)          # rounding of a voxel coordinate
   reach = 0.0
   for k in 1:nviews(g)
-    r = view_reach(g, k, corners, voxel, deltas, tolerance)
+    r = view_reach(g, k, corners, voxel, deltas, tolerance, margin)
     isnothing(r) && return nothing
     reach = max(reach, r)
   end
   reach
 end
 
-function view_reach(g, k, corners, voxel, deltas, tolerance)
+function view_reach(g, k, corners, voxel, deltas, tolerance, margin)
   s, c, u, v = column(g.source, k), column(g.center, k), column(g.u, k), column(g.v, k)
   upright = max(abs(v[1]) / deltas[1], abs(v[2]) / deltas[2]) * g.nv <= tolerance && !iszero(v[3])
   level = abs(u[3]) / deltas[3] * g.nu <= tolerance
@@ -126,8 +181,8 @@ function view_reach(g, k, corners, voxel, deltas, tolerance)
   farthest = maximum(p -> image_distance(g, p - source, normal), corners)
   nearest > 2voxel && farthest + voxel <= detector || return nothing
   # every ray runs mostly across z
-  for iu in 1:g.nu, iv in (1, g.nv)
-    a, b = cell_ray(g, Float64(iu), Float64(iv), k)
+  for iu in 1:g.nu, du in (-margin, margin), iv in (1 - margin, g.nv + margin)
+    a, b = cell_ray(g, iu + du, iv, k)
     d = abs.(b - a) ./ deltas
     max(d[1], d[2]) >= d[3] * (1 + 1e-4) || return nothing
   end
@@ -135,7 +190,7 @@ function view_reach(g, k, corners, voxel, deltas, tolerance)
   # voxel / (r - voxel); on a flat detector the position changes by 1 / cos of its angle to the normal more.
   # The margin of 5 % covers rounding; rays that are looked at in vain cost little.
   near = nearest / (nearest - voxel)
-  1.05 * (obliqueness(g, k, source, detector) + voxel / (nearest - voxel)) * near * voxel / norm(across)
+  1.05 * (obliqueness(g, k, source, detector, margin) + voxel / (nearest - voxel)) * near * voxel / norm(across)
 end
 
 # the distance of the image point at d from the source, to compare with that of the detector
@@ -143,15 +198,15 @@ image_distance(::ConeBeam, d, normal) = dot(d, normal)
 image_distance(::ArcConeBeam, d, normal) = norm(d)
 
 # the largest 1 / cos of the angle between a ray and the normal of the detector in the plane
-obliqueness(::ArcConeBeam, k, source, detector) = 1.0
-obliqueness(g::ConeBeam, k, source, detector) =
-  maximum(iu -> norm(cell_ray(g, Float64(iu), 1.0, k)[2][SVector(1, 2)] - source), (1, g.nu)) / detector
+obliqueness(::ArcConeBeam, k, source, detector, margin) = 1.0
+obliqueness(g::ConeBeam, k, source, detector, margin) =
+  maximum(iu -> norm(cell_ray(g, iu, 1.0, k)[2][SVector(1, 2)] - source), (1 - margin, g.nu + margin)) / detector
 
 # Fills the tables of the views k0 .+ (1:na)
 @kernel inbounds = true function column_rays_kernel!(columns, views, grid::VoxelGrid{T}, g, k0) where {T}
   iu, a = @index(Global, NTuple)
   nv = Int32(detectorsize(g)[2])
-  dv = g.v[3, k0+a] / grid.deltas[3]
+  dv = row_height(g, k0 + a) / grid.deltas[3]
   first, step = dv > 0 ? (Int32(0), Int32(1)) : (nv - Int32(1), Int32(-1))
   s, d = column_ray(grid, g, iu, first, k0 + a)
   level = clamp(round(-d[3] / abs(dv)), zero(T), T(nv - 1))
@@ -176,7 +231,7 @@ end
   nu, nv = detectorsize(g)
   i = iu + nu * (iv - 1 + nv * (k0 + a - 1))
   s, b = cell_ray(g, T(iu), T(iv), k0 + a)
-  weighted[iu, iv, a] = is_masked(raymask, i) ? zero(T) : T(y[i]) * norm(b - s)
+  weighted[iu, iv, a] = is_masked(raymask, i) ? zero(T) : T(y[i]) * norm(b - s) * sample_weight(g, k0 + a, T)
 end
 
 # The back projection by voxels, for the voxels of the bounding box of the image mask.
@@ -199,11 +254,11 @@ function gather_columns!(add_column, x, op, y, buffers::ColumnBuffers)
   gather! = launch(gather_columns_kernel!, (8, 8, 1))
   (; weighted_data, columns, views, reach) = buffers
   nu, nv = detectorsize(g)
-  for k0 in 0:buffers.nviews:nviews(g)-1
+  for sample in column_samples(g), k0 in 0:buffers.nviews:nviews(g)-1
     na = min(buffers.nviews, nviews(g) - k0)
-    tabulate!(columns, views, op.grid, g, k0; ndrange=(nu, na))
-    weight!(weighted_data, y, g, ray_mask(op), k0; ndrange=(nu, nv, na))
-    gather!(image, weighted_data, columns, views, op.grid, g, (first, n), reach, Int32(k0), Int32(na), Val(K),
+    tabulate!(columns, views, op.grid, sample, k0; ndrange=(nu, na))
+    weight!(weighted_data, y, sample, ray_mask(op), k0; ndrange=(nu, nv, na))
+    gather!(image, weighted_data, columns, views, op.grid, sample, (first, n), reach, Int32(k0), Int32(na), Val(K),
             add_column; ndrange=range)
   end
   x
@@ -234,7 +289,7 @@ end
   wx = grid.first[1] + (x - 1) * grid.deltas[1]
   wy = grid.first[2] + (y - 1) * grid.deltas[2]
   for a in unit:na
-    @inbounds rays, height = views[a], g.source[3, k0+a]
+    rays, height = @inbounds(views[a]), source_height(g, k0 + a)
     # the detector columns whose rays can pass the voxels
     hit = project_point(g, SVector(wx, wy, height), k0 + a)
     r = reach * hit.magnification

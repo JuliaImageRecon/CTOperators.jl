@@ -105,8 +105,14 @@ nothing #hide
 # - the image between the source and the detector;
 # - rays that cross more voxels along `x` or `y` than along `z`.
 #
-# All other cases are back projected by rays: tilted detectors, parallel beams, several rays per
-# cell (see [Use Several Rays per Cell](@ref)) and a [`RayList`](@ref). So are images of one layer,
+# With several rays per cell (see [Use Several Rays per Cell](@ref)) it works when the points are the
+# same in every cell, as for `RegularPoints` and `Points`: the first rays of all cells then form
+# columns, as do the second rays, and so on. The threads go over the voxels once for each of them and
+# add to the image directly, with the same buffer. Jittered and random points differ from cell to
+# cell, so the rays of a detector column have different paths.
+#
+# All other cases are back projected by rays: tilted detectors, parallel beams, jittered and random
+# points and a [`RayList`](@ref). So are images of one layer,
 # where a thread has only one voxel per path, and everything on the CPU, where atomic operations cost
 # less and the faster way depends on the problem. The other projectors have only one way: the
 # distance-driven method goes by rays, the voxel-driven method by voxels.
