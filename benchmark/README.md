@@ -188,10 +188,6 @@ Siddon's method takes rays by default for images of one layer. On the CPU (6 thr
 about equal for a helix (27 against 23 ms) and slower for a 2D fan beam (76 against 22 ms), so the
 default there is `:rays`.
 
-The fused normal operator (`normalOperator`) traces rays in both directions: for Joseph on cone256 it
-takes 466 ms, a forward projection followed by a back projection by voxels 113 ms (Siddon: 216 ms
-against 123 ms).
-
 ### Masks (GPU)
 
 AMD Radeon RX 7900 XT, Float32, cone256 (256³ volume, 256² detector, 360 views), minimum time,
@@ -279,24 +275,6 @@ type):
 
 BFloat16 storage took about as long as Float16 storage; the back projection into a Float16 or
 BFloat16 image took longer than into a Float32 image.
-
-### Fused normal operator
-
-`Aᵀ A x` with the fused normal operator (one pass over the rays) against forward projection into a
-preallocated buffer followed by the back projection, Float32, one ray per cell, random images,
-circular cone beam (`dso = 2n`, `dsd = 4n`), 2026-11-08, branch `nh/fusednormal`. CPU: 64³, 64²
-detector, 90 views, all threads, minimum of 5 runs. GPU: AMD Radeon RX 7900 XT, 128³, 128²
-detector, 180 views, minimum of 10 runs (also the desktop GPU in use: approximate). Two runs each.
-
-| | separate | fused | separate, weights | fused, weights |
-|---|---|---|---|---|
-| CPU, Siddon | 20.6, 21.0 ms | 20.3, 19.6 ms | 20.9 ms | 19.6 ms |
-| CPU, Joseph | 39.5, 37.3 ms | 37.7, 38.0 ms | 41.0 ms | 39.6 ms |
-| GPU, Siddon | 20.0, 19.4 ms | 19.8, 20.0 ms | 19.5 ms | 19.8 ms |
-| GPU, Joseph | 36.7, 36.6 ms | 35.0, 34.9 ms | 36.8 ms | 35.0 ms |
-
-The buffer of the separate version holds the projection data (1.4 MiB on the CPU, 11.2 MiB on the
-GPU here).
 
 ### Voxel-driven projector: per-view tables and runs of voxels
 

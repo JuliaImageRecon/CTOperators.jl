@@ -220,4 +220,3 @@ launch_workgroupsize(::RayDrivenProjector, layout::Union{NTuple{2,Int},NTuple{3,
 
 include("voxeldriven/voxeldriven.jl")
 include("sampled.jl")
-include("normal.jl")

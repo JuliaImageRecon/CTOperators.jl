@@ -74,7 +74,7 @@ y = op * rand(Float32, 128, 128, 128)        # projections, size (256, 128, 360)
   ([Siddon's Method](@ref), [Joseph's Method](@ref), the [Distance-Driven Method](@ref) and the
   [Voxel-Driven Method](@ref)), how they [compare](@ref "Comparing Projectors"),
   [how the detector cells are sampled](@ref "Sampling the Detector Cells"),
-  [masks](@ref "Masks"), the [normal operator](@ref "Normal Operator"), and
+  [masks](@ref "Masks"), the [back projection by voxels](@ref "Back Projection by Voxels"), and
   [workgroups, ray order and runs of voxels](@ref "Workgroups, Ray Order and Runs of Voxels").
 - The reference lists all types and functions by domain: [Images](api/images.md),
   [Projection Geometries](api/geometries.md), [Operators](api/operators.md),

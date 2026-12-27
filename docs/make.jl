@@ -76,7 +76,6 @@ makedocs(;
       ],
       "Operators" => [
         "Masks" => "generated/explanation/masks.md",
-        "Normal Operator" => "generated/explanation/normal.md",
         "Back Projection by Voxels" => "generated/explanation/columns.md",
         "Workgroups, Ray Order and Runs of Voxels" => "generated/explanation/launch.md",
       ],

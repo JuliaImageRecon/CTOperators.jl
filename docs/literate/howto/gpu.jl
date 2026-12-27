@@ -52,8 +52,8 @@
 # `mul!(y, op, x)` and `mul!(z, adjoint(op), y)` reuse preallocated arrays. Iterative solvers work
 # unchanged when their data lives on the device; the solvers of RegularizedLeastSquares.jl allocate
 # their work arrays like the measured data. The normal operator `normalOperator(op)` of
-# LinearOperatorCollection.jl runs on the projector's device; for Siddon, Joseph and distance-driven
-# it needs no buffer for the projection data (see [Normal Operator](@ref)):
+# LinearOperatorCollection.jl runs on the projector's device. It holds one array of the size of the
+# projection data, for the result of the forward projection:
 #
 # ```julia
 # using RegularizedLeastSquares, LinearOperatorCollection
