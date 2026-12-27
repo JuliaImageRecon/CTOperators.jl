@@ -4,8 +4,8 @@
 # device: the GPU, counted from 1 (default 1; ignored on the CPU); problem: one of
 # benchmark/src/problems.jl (default cone256); projector: Siddon, Joseph, DistanceDriven or
 # VoxelDriven (default Joseph). Prints the times (minimum over repeated calls) of the forward and the
-# back projection for workgroup sizes and layouts (tiles of detector cells for the ray-driven
-# projectors, runs of voxels for the voxel-driven projector), the device's defaults first, and the
+# back projection for workgroup sizes and layouts (tiles of detector cells and views for the
+# ray-driven projectors, runs of voxels for the voxel-driven projector), the device's defaults first, and the
 # fastest configurations last.
 
 using CTOperators, BenchmarkTools, Printf
@@ -51,9 +51,9 @@ function measure(launch)
   time_ms(() -> mul!(yf, op, x)), time_ms(() -> mul!(xb, adjoint(op), y))
 end
 
-# the layouts of the projector: tiles of detector cells, or runs of voxels along x
+# the layouts of the projector: tiles of detector cells and views, or runs of voxels along x
 voxels = PROJECTOR === VoxelDrivenProjector
-layouts = voxels ? ((), (2,), (4,), (8,), (16,)) : ((), (8, 4), (8, 8), (16, 4), (16, 8), (16, 16))
+layouts = voxels ? ((), (2,), (4,), (8,), (16,)) : ((), (8, 4), (8, 8), (16, 8), (8, 1, 8), (16, 1, 4), (16, 1, 16), (1, 8, 8), (4, 4, 4))
 workgroupsizes = voxels ? (nothing, 64, 256) : (nothing, 32, 64, 128, 256)
 configs = Any[nothing]   # the defaults of the device
 for workgroupsize in workgroupsizes, layout in layouts

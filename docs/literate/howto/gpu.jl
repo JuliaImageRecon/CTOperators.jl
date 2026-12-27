@@ -91,7 +91,7 @@
 #   projection.
 # - The workgroup size and the layout of the work over the threads (the order in which threads take
 #   the rays, or the voxels per thread of the voxel-driven projector) can be tuned for a device with
-#   the keyword `launch`, a [`LaunchConfig`](@ref); the defaults (tiles of 8 × 8 detector cells, one
+#   the keyword `launch`, a [`LaunchConfig`](@ref); the defaults (tiles of 64 rays, one
 #   tile per workgroup; runs of 2 voxels) were chosen on an AMD Radeon RX 7900 XT. See
 #   [Workgroups, Ray Order and Runs of Voxels](@ref).
 # - The projector holds no workspace: its memory is the geometry (a few numbers per view for

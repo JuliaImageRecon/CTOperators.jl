@@ -57,6 +57,7 @@ struct DistanceDrivenProjector{T,G<:AbstractDetectorGeometry{T},B<:KA.Backend,I<
   backend::B
   launch::L
   masks::M
+  tile::NTuple{3,Int}   # see launch_tile
 end
 
 function DistanceDrivenProjector(image::GridGeometry, geometry::AbstractDetectorGeometry; imagemask=nothing,
@@ -80,8 +81,9 @@ function distance_driven_projector(image::GridGeometry, geometry::AbstractDetect
                                    raymask) where {T}
   check_ray_layout(launch, "DistanceDrivenProjector")
   backend = KA.get_backend(storage_array(geometry))
-  DistanceDrivenProjector(image, VoxelGrid{T}(image, imagemask), geometry, backend, launch,
-                          ProjectorMasks(image, geometry, imagemask, raymask))
+  grid = VoxelGrid{T}(image, imagemask)
+  DistanceDrivenProjector(image, grid, geometry, backend, launch, ProjectorMasks(image, geometry, imagemask, raymask),
+                          default_tile(geometry, grid))
 end
 
 projection_geometry(op::DistanceDrivenProjector) = op.geometry
@@ -89,6 +91,7 @@ image_geometry(op::DistanceDrivenProjector) = op.image
 similar_projector(op::DistanceDrivenProjector, geometry::AbstractDetectorGeometry; raymask=ray_mask(op)) =
   distance_driven_projector(op.image, geometry, op.launch, image_mask(op), raymask)
 projector_masks(op::DistanceDrivenProjector) = op.masks
+launch_tile(op::DistanceDrivenProjector) = op.tile
 handles_raymask(::DistanceDrivenProjector) = true
 KA.get_backend(op::DistanceDrivenProjector) = op.backend
 

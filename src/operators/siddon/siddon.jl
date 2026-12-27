@@ -48,6 +48,7 @@ struct SiddonProjector{T,G<:AbstractProjectionGeometry{T},B<:KA.Backend,I<:GridG
   backend::B
   launch::L
   masks::M
+  tile::NTuple{3,Int}   # see launch_tile
 end
 
 function SiddonProjector(image::GridGeometry, geometry::AbstractProjectionGeometry; imagemask=nothing,
@@ -66,8 +67,9 @@ function siddon_projector(image::GridGeometry, geometry::AbstractProjectionGeome
   check_ray_layout(launch, "SiddonProjector")
   g = one_layer(image) ? in_plane(geometry) : geometry
   backend = KA.get_backend(storage_array(g))
-  SiddonProjector(image, VoxelGrid{T}(image, imagemask), g, backend, launch,
-                  ProjectorMasks(image, g, imagemask, raymask))
+  grid = VoxelGrid{T}(image, imagemask)
+  SiddonProjector(image, grid, g, backend, launch, ProjectorMasks(image, g, imagemask, raymask),
+                  default_tile(g, grid))
 end
 
 projection_geometry(op::SiddonProjector) = op.geometry
@@ -75,6 +77,7 @@ image_geometry(op::SiddonProjector) = op.image
 similar_projector(op::SiddonProjector, geometry::AbstractProjectionGeometry; raymask=ray_mask(op)) =
   siddon_projector(op.image, geometry, op.launch, image_mask(op), raymask)
 projector_masks(op::SiddonProjector) = op.masks
+launch_tile(op::SiddonProjector) = op.tile
 handles_raymask(::SiddonProjector) = true
 KA.get_backend(op::SiddonProjector) = op.backend
 

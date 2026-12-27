@@ -19,24 +19,43 @@ nothing #hide
 # ## Ray order
 #
 # Projection data of a detector geometry is stored with the detector cell `u` varying fastest,
-# then `v`, then the view. In **data order**, thread `j` traces ray `j`, so a workgroup of 64
-# threads traces 64 consecutive cells of a detector row. In **tile order**, the threads of a
-# workgroup trace a square of detector cells instead, for example 8 × 8 cells for 64 threads.
+# then `v`, then the view. The order in which the threads take the rays need not be the same:
 #
-# The figure shows both for one view of a cone-beam scan (a 64 × 32 detector, an image of 64³
-# voxels). Top: the detector cells, colored by the workgroup that traces them (the colors repeat);
-# one workgroup is black. In data order, a workgroup covers a whole detector row here because the
-# detector is 64 cells wide. Bottom: the rays of the black workgroup in the central layer of the
-# image, perpendicular to the principal axis of the rays (see [System Matrix](@ref); Joseph's method
-# steps through such layers). The dots are where the rays cross the layer, the shaded squares the
-# voxels Joseph's method interpolates from. In data order the rays read a long, thin strip of
-# voxels, in tile order a compact patch.
+# - In **data order**, thread `j` traces ray `j`, so a workgroup traces consecutive cells of a
+#   detector row.
+# - In **tile order**, a workgroup traces a tile `(tu, tv, tk)`: `tu × tv` neighboring detector cells
+#   in `tk` consecutive views.
+#
+# The figure shows the rays of the first two workgroups, for a small scan with 4 views of 16 × 8
+# cells (`u` to the right, `v` upwards) and workgroups of 16 threads. (The defaults on GPUs are workgroups of 64 threads, with tiles
+# such as `(8, 1, 8)` and `(4, 4, 4)`.)
 
 fig = launch_figure() #hide
 save("launch_order.png", fig) #hide
 nothing #hide
-# ![Workgroups in data order and in tile order, and the voxels their rays read](launch_order.png)
+# ![The detector cells and views of the first two workgroups in three orders](launch_order.png)
 
+# The order matters because rays that run at the same time, or shortly after each other, are faster if
+# they read voxels that are close together in memory. The image is stored with `x` varying fastest and
+# `z` slowest, so a `z` layer is contiguous, and voxels in different layers are far apart.
+#
+# The next figure shows the `z` layers that the rays of each workgroup cross, for the same scan (a
+# circular cone beam about the `z` axis) and an image of 16³ voxels. Each bar is a workgroup.
+
+fig = layers_figure() #hide
+save("launch_layers.png", fig) #hide
+nothing #hide
+# ![The z layers crossed by each workgroup with tiles of one view and with tiles of one row](launch_layers.png)
+
+# In such a scan the source and every detector row stay at the same height in all views, so the rays
+# of a row cross the same layers in every view. Tiles of one row in several views use this: the rays
+# of a workgroup read fewer layers than those of a tile of one view (the height of the bars). In
+# addition, all views of a row are traced before the next row, so workgroups that follow each other
+# read the same layers, while tiles of one view go through the whole image again in every view (the
+# order of the bars). In a helical scan the layers of a row change from view to view, which reduces
+# both effects. Tiles of a few cells in all three directions, such as `(4, 4, 4)`, do not depend on the
+# rows being level.
+#
 # Tiles only apply to detector geometries. The rays of a [`RayList`](@ref) are always traced in data
 # order, since neighboring entries of a list need not be neighboring rays.
 #
@@ -54,8 +73,18 @@ nothing #hide
 # Without the keyword `launch` (or with `LaunchConfig()`), a projector uses the defaults of the
 # device it is on:
 #
-# - ray-driven projectors on GPUs: tiles of 8 × 8 detector cells, one tile per workgroup (64
-#   threads);
+# - ray-driven projectors on GPUs: tiles of 64 rays, one tile per workgroup. The projector chooses
+#   their shape from the geometry when it is created:
+#   - every detector row stays at one height during the scan (circular cone-beam and fan-beam scans,
+#     and parallel beams perpendicular to the axis, all about the `z` axis): 8 cells of a row in 8
+#     views, `(8, 1, 8)`;
+#   - every detector column does (the same scans with `u` along the axis): `(1, 8, 8)`;
+#   - otherwise, e.g. for helical scans, tilted detectors or a rotation about another axis: 4 × 4
+#     cells in 4 views, `(4, 4, 4)`.
+#
+#   Heights that differ by at most one voxel count as the same. With fewer than 8 views, a tile has
+#   more cells of the row (column) instead; with fewer than 4 views, the last case takes 8 × 8 cells
+#   of one view, `(8, 8, 1)`;
 # - ray-driven projectors on the CPU: data order, and the workgroup size KernelAbstractions.jl
 #   chooses;
 # - the voxel-driven projector: see [Runs of voxels](@ref launch-runs).
@@ -73,10 +102,12 @@ nothing #hide
 # ```
 #
 # The `layout` says how the work is laid out over the threads; for the ray-driven projectors it is
-# the tile, `(tu, tv)` cells, and `layout=()` is data order. A field left at `nothing` is derived:
-# the layout is the device's default, and the workgroup size is one tile per workgroup (`tu * tv`
-# threads, 128 in the example) if the device allows workgroups that large; otherwise, and in data
-# order, it is the size KernelAbstractions.jl chooses. A workgroup size that is given is used as it
+# the tile, `(tu, tv, tk)` for `tu × tv` cells in `tk` views or `(tu, tv)` for one view, and
+# `layout=()` is data order. Tiles of several views of one row, `(tu, 1, tk)`, or of one column,
+# `(1, tv, tk)`, take all views of a row (column) before the next one; other tiles go view by view. A
+# field left at `nothing` is derived: the layout is the default described above, and the workgroup
+# size is one tile per workgroup (`tu * tv * tk` threads, 128 in the example) if the device allows
+# workgroups that large; otherwise, and in data order, it is the size KernelAbstractions.jl chooses. A workgroup size that is given is used as it
 # is: with a smaller one several workgroups share a tile, and one larger than the device or the
 # kernel allows gives an error when the projector runs (from KernelAbstractions.jl or the GPU
 # package).
@@ -87,7 +118,7 @@ nothing #hide
 #
 # ```julia
 # using CUDA
-# for workgroupsize in (nothing, 32, 64, 128, 256), layout in ((), (8, 4), (8, 8), (16, 4))
+# for workgroupsize in (nothing, 32, 64, 128, 256), layout in ((), (8, 8), (8, 1, 8), (16, 1, 4))
 #   op = JosephProjector(image, geometry; storage=CuArray, launch=LaunchConfig(; workgroupsize, layout))
 #   y = op * x                                       # compile
 #   adjoint(op) * y
@@ -124,5 +155,5 @@ nothing #hide
 # A layout of another length gives an `ArgumentError`, as does a run for a ray-driven projector:
 #
 # ```julia
-# JosephProjector(image, geometry; launch)    # ArgumentError: the layout must be () or (tu, tv)
+# JosephProjector(image, geometry; launch)    # ArgumentError: the layout must be (), (tu, tv) or (tu, tv, tk)
 # ```

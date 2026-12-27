@@ -131,12 +131,12 @@ end
   end
 end
 
-# The default launch per device: on GPUs tiles of 8 × 8 detector cells in workgroups of 64 (data
+# The default launch per device: on GPUs the tiles of the geometry in workgroups of 64 (data
 # order for ray lists), for the voxel-driven projector runs of 2 voxels; on the CPU data order,
 # for the voxel-driven projector runs of 8; otherwise the backend's workgroups. An explicit
 # configuration gives the same results.
 @testitem "device: launch configuration" tags = [:operators, :gpu] setup = [Backends, DeviceProblem] begin
-  using CTOperators: launch_layout, launch_workgroupsize
+  using CTOperators: launch_layout, launch_workgroupsize, launch_tile
   # workgroup size and layout of a launch
   settings(op, launch, g, b) = (l = launch_layout(op, launch, g, b); (launch_workgroupsize(op, launch, l, b), l))
   image, g = device_problem()
@@ -144,7 +144,7 @@ end
     backend = KA.get_backend(adapt(arrayType, zeros(1)))
     gpu = !(backend isa KA.CPU)
     op = JosephProjector(image, g; storage=arrayType)
-    @test settings(op, nothing, projection_geometry(op), backend) == (gpu ? (64, (8, 8)) : (nothing, ()))
+    @test settings(op, nothing, projection_geometry(op), backend) == (gpu ? (64, launch_tile(JosephProjector(image, g))) : (nothing, ()))
     rays = JosephProjector(image, RayList(g); storage=arrayType)
     @test settings(rays, nothing, projection_geometry(rays), backend) == (nothing, ())
     vop = VoxelDrivenProjector(image, g; storage=arrayType)
@@ -152,10 +152,11 @@ end
     x, y = rand(imagesize(JosephProjector(image, g))...), rand(datasize(g)...)
     for P in PROJECTORS
       ref = P(image, g; eltype=Float64)
-      layout = P === VoxelDrivenProjector ? (3,) : (4, 8)
-      op = P(image, g; eltype=Float32, storage=arrayType, launch=LaunchConfig(; workgroupsize=32, layout))
-      @test agree(op * adapt(arrayType{Float32}, x), ref * x, Float32)
-      @test agree(adjoint(op) * adapt(arrayType{Float32}, y), adjoint(ref) * y, Float32)
+      for layout in (P === VoxelDrivenProjector ? ((3,),) : ((4, 8), (4, 1, 8), (1, 4, 8)))
+        op = P(image, g; eltype=Float32, storage=arrayType, launch=LaunchConfig(; workgroupsize=32, layout))
+        @test agree(op * adapt(arrayType{Float32}, x), ref * x, Float32)
+        @test agree(adjoint(op) * adapt(arrayType{Float32}, y), adjoint(ref) * y, Float32)
+      end
       # a workgroup size larger than the device allows fails when the projector runs
       big = LaunchConfig(; workgroupsize=KA.KernelInterface.max_work_group_size(backend) + 1)
       op = P(image, g; eltype=Float32, storage=arrayType, launch=big)

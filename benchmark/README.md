@@ -136,6 +136,35 @@ Observations:
   against 102 ms), slower at 128³ (20 ms against 4.9 ms).
 - Joseph's back projection takes 4–5× its forward projection, Siddon's about 2.3×.
 
+### Tiles over the views (GPU)
+
+AMD Radeon RX 7900 XT, Float32, minimum of up to 6 runs, 2026-12-27, branch `nh/perf` (the GPU was
+also the desktop GPU in use: approximate). `layout=(8, 8)`, tiles of one view, against the default for
+the geometry (see `LaunchConfig`). The forward projections are identical, the back projections agree
+to 1e-6.
+
+| problem | default | Siddon, `(8, 8)` forward / back | Siddon, default | Joseph, `(8, 8)` forward / back | Joseph, default |
+|---|---|---|---|---|---|
+| cone128 | (8, 1, 8) | 5.5 / 13.5 ms | 2.4 / 10.1 ms | 5.5 / 30.6 ms | 2.4 / 26.3 ms |
+| cone256 | (8, 1, 8) | 109 / 262 ms | 53 / 201 ms | 98 / 542 ms | 65 / 433 ms |
+| cone256, detector `u` along the axis | (1, 8, 8) | 132 / 290 ms | 54 / 202 ms | 115 / 577 ms | 66 / 433 ms |
+| cone256, 36 of the 360 views | (8, 1, 8) | 12.8 / 25.7 ms | 9.2 / 20.0 ms | 13.1 / 53.7 ms | 14.0 / 45.3 ms |
+| parallel256 | (8, 1, 8) | 101 / 237 ms | 32 / 166 ms | 104 / 512 ms | 37 / 465 ms |
+| 2D fan beam, 1024², 720 views | (8, 1, 8) | 24.6 / 27.9 ms | 5.9 / 20.4 ms | 29.5 / 35.0 ms | 6.4 / 28.2 ms |
+
+Geometries whose detector rows do not stay at one height take `(4, 4, 4)`. Forward / back, minimum of
+up to 6 runs, same day (`helix256` as above; laminography: 256³ volume, 256² detector, 360 views,
+parallel rays inclined by 30°; axis along `x`: cone128 rotated about the `x` axis):
+
+| problem | projector | (8, 8, 1) | (4, 4, 4) | (8, 1, 8) |
+|---|---|---|---|---|
+| helix256 | Siddon | 51 / 114 ms | 48 / 121 ms | 47 / 113 ms |
+| helix256 | Joseph | 55 / 269 ms | 51 / 279 ms | 73 / 232 ms |
+| laminography256 | Siddon | 137 / 270 ms | 94 / 247 ms | 119 / 273 ms |
+| laminography256 | Joseph | 101 / 400 ms | 73 / 402 ms | 95 / 396 ms |
+| cone128, axis along `x` | Siddon | 2.7 / 8.7 ms | 2.8 / 8.8 ms | 14.5 / 30.0 ms |
+| cone128, axis along `x` | Joseph | 2.5 / 14.7 ms | 2.2 / 15.5 ms | 7.4 / 73.2 ms |
+
 ### Masks (GPU)
 
 AMD Radeon RX 7900 XT, Float32, cone256 (256³ volume, 256² detector, 360 views), minimum time,

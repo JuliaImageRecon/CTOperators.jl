@@ -59,6 +59,7 @@ struct JosephProjector{T,G<:AbstractProjectionGeometry{T},B<:KA.Backend,I<:GridG
   backend::B
   launch::L
   masks::M
+  tile::NTuple{3,Int}   # see launch_tile
 end
 
 function JosephProjector(image::GridGeometry, geometry::AbstractProjectionGeometry; imagemask=nothing,
@@ -77,8 +78,9 @@ function joseph_projector(image::GridGeometry, geometry::AbstractProjectionGeome
   check_ray_layout(launch, "JosephProjector")
   g = one_layer(image) ? in_plane(geometry) : geometry
   backend = KA.get_backend(storage_array(g))
-  JosephProjector(image, VoxelGrid{T}(image, imagemask), g, backend, launch,
-                  ProjectorMasks(image, g, imagemask, raymask))
+  grid = VoxelGrid{T}(image, imagemask)
+  JosephProjector(image, grid, g, backend, launch, ProjectorMasks(image, g, imagemask, raymask),
+                  default_tile(g, grid))
 end
 
 projection_geometry(op::JosephProjector) = op.geometry
@@ -86,6 +88,7 @@ image_geometry(op::JosephProjector) = op.image
 similar_projector(op::JosephProjector, geometry::AbstractProjectionGeometry; raymask=ray_mask(op)) =
   joseph_projector(op.image, geometry, op.launch, image_mask(op), raymask)
 projector_masks(op::JosephProjector) = op.masks
+launch_tile(op::JosephProjector) = op.tile
 handles_raymask(::JosephProjector) = true
 KA.get_backend(op::JosephProjector) = op.backend
 

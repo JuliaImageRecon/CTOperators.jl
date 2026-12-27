@@ -5,15 +5,21 @@
 # Every ray exactly once, padding threads none, for detectors that are no multiple of the tile
 @testitem "launch: tiles cover every ray once" tags = [:operators] begin
   using CTOperators: TileOrder, DataOrder, nthreads, ray_index
-  for (nu, nv, tu, tv) in ((13, 9, 8, 8), (16, 8, 8, 8), (5, 1, 8, 8), (7, 3, 4, 2), (1, 1, 8, 8))
-    g = parallel_beam(; angles=range(0, pi, 3), nu, nv, du=1.0)
-    o = TileOrder(nu, nv, tu, tv)
+  # (nu, nv, nviews), the tile and the dimension whose tiles change last
+  for (dims, tile, outer) in (((13, 9, 3), (8, 8, 1), 3), ((16, 8, 3), (8, 8, 1), 3), ((5, 1, 3), (8, 8, 1), 3),
+                              ((7, 3, 3), (4, 2, 1), 3), ((1, 1, 3), (8, 8, 1), 3), ((13, 9, 11), (8, 1, 8), 2),
+                              ((13, 9, 11), (1, 8, 8), 1), ((5, 1, 3), (32, 1, 2), 2), ((13, 9, 11), (4, 2, 8), 3))
+    nu, nv, nk = dims
+    g = parallel_beam(; angles=range(0, pi, nk), nu, nv, du=1.0)
+    o = TileOrder(dims, tile)
     idx = [ray_index(o, j) for j in 1:nthreads(o, g)]
-    @test nthreads(o, g) % (tu * tv) == 0
+    @test nthreads(o, g) % prod(tile) == 0
     @test sort(filter(>(0), idx)) == 1:nrays(g)
-    # the threads of the first tile take neighboring cells of the first view
-    cells = [CartesianIndices(datasize(g))[i] for i in idx[1:tu*tv] if i > 0]
-    @test all(c -> c[1] <= tu && c[2] <= tv && c[3] == 1, cells)
+    # the threads of a workgroup take the cells and views of one tile, and the tiles of the outer
+    # dimension come one after the other
+    tiles = [unique(cld.(Tuple(CartesianIndices(dims)[i]), tile) for i in t if i > 0) for t in Iterators.partition(idx, prod(tile))]
+    @test all(t -> length(t) <= 1, tiles)
+    @test issorted(only(t)[outer] for t in tiles if !isempty(t))
   end
   g = parallel_beam(; angles=range(0, pi, 3), nu=4, nv=2, du=1.0)
   @test [ray_index(DataOrder(), j) for j in 1:nthreads(DataOrder(), g)] == 1:nrays(g)
@@ -38,13 +44,72 @@ end
   # tiles: one tile per workgroup, unless the device does not allow workgroups that large; a
   # workgroup size given is kept, and a workgroup size alone keeps the device's layout
   @test settings(op, LaunchConfig(; layout=(4, 8)), g, cpu) == (32, (4, 8))
+  @test settings(op, LaunchConfig(; layout=(4, 1, 8)), g, cpu) == (32, (4, 1, 8))
   @test settings(op, LaunchConfig(; workgroupsize=7, layout=(4, 8)), g, cpu) == (7, (4, 8))
   @test settings(op, LaunchConfig(; workgroupsize=7), g, cpu) == (7, ())
   big = KA.KernelInterface.max_work_group_size(cpu) + 1
   @test settings(op, LaunchConfig(; layout=(big, 1)), g, cpu) == (nothing, (big, 1))
-  @test ray_order((4, 8), g) == TileOrder(13, 9, 4, 8)
-  @test ray_order((4, 8), rays) == DataOrder()          # ray lists keep their order
+  @test ray_order((4, 8), g) == ray_order((4, 8, 1), g) == TileOrder((13, 9, 3), (4, 8, 1))
+  @test ray_order((4, 8), rays) == ray_order((8, 1, 8), rays) == DataOrder()          # ray lists keep their order
   @test ray_order((), g) == DataOrder()
+end
+
+# The default tiles on GPUs: of one detector row and several views if every row stays at one height
+# over the scan, of one column if the columns do, else compact ones of 4 views
+@testitem "launch: default tiles of a geometry" tags = [:operators] begin
+  using CTOperators: KA, default_tile, VoxelGrid, launch_layout, launch_tile
+  using Adapt, LinearAlgebra
+  tile(g, image) = default_tile(g, VoxelGrid{Float64}(image))
+  rows, columns, compact, single = (8, 1, 8), (1, 8, 8), (4, 4, 4), (8, 8, 1)
+  image = GridGeometry((32, 30, 28); center=(0.3, 0, -0.2))
+  angles = range(0, 2pi, 21)[1:20]
+  cone(; kwargs...) = circular_cone_beam(; angles, dso=60, dsd=120, nu=33, nv=21, du=2.0, kwargs...)
+  parallel = parallel_beam(; angles, nu=33, nv=21, du=1.0)
+  for g in (cone(), cone(; detector=:arc), cone(; offset_u=3.5, offset_v=-2.0), parallel)
+    @test tile(g, image) == rows
+    @test tile(adapt(Array{Float32}, g), image) == rows
+  end
+  # rows and columns of the detector exchanged
+  c = cone()
+  @test tile(ConeBeam(c.source, c.center, c.v, c.u; nu=21, nv=33), image) == columns
+  # several rays per cell do not change the default, shifted detectors only with the height
+  fused = sampled(SiddonProjector(image, c); detector=DetectorSampling(RegularPoints(2)), execution=:fused)
+  @test tile(CTOperators.projection_geometry(fused), image) == rows
+  arc = cone(; detector=:arc)
+  @test tile(CTOperators.Shifted(arc, repeat([0.4, 0.1], 1, 20)), image) == rows
+  @test tile(CTOperators.Shifted(arc, [zeros(1, 20); (1:20)']), image) == compact
+  # heights that differ by less than a voxel count as one: a source that wobbles by 0.4 and by 4 voxels
+  wobble(h) = cone(; source_z=h .* sin.(5 .* angles))
+  @test tile(wobble(0.2), image) == rows
+  @test tile(wobble(2.0), image) == compact
+  # voxels twice as high: the same wobble in half as many voxels
+  @test tile(wobble(0.9), image) == compact
+  @test tile(wobble(0.9), GridGeometry((32, 30, 14); spacing=(1.0, 1.0, 2.0), center=(0, 0, 0))) == rows
+  # rows that change their height: a helix, a rotation about x, a tilted detector, inclined parallel rays
+  helix = helical_cone_beam(; angles, pitch=40, dso=60, dsd=120, nu=33, nv=21, du=2.0)
+  @test tile(helix, image) == compact
+  about_x(m) = m[[3, 1, 2], :]
+  @test tile(ConeBeam(about_x.((c.source, c.center, c.u, c.v))...; nu=33, nv=21), image) == compact
+  roll = cosd(20) .* c.u .+ sind(20) .* c.v, cosd(20) .* c.v .- sind(20) .* c.u
+  @test tile(ConeBeam(c.source, c.center, roll...; nu=33, nv=21), image) == compact
+  inclined = parallel.direction .+ [0, 0, tand(30)]
+  @test tile(ParallelBeam(inclined, parallel.center, parallel.u, parallel.v; nu=33, nv=21), image) == compact
+  # fewer than 8 views: tiles of 64 rays in fewer views; a single view, or fewer than 4 if no line is
+  # level: tiles of the detector
+  @test tile(subset(c, 1:5:20), image) == (16, 1, 4)
+  @test tile(subset(c, 1:3), image) == (32, 1, 2)
+  @test tile(subset(c, 1:1), image) == single
+  @test tile(subset(helix, 1:3), image) == single && tile(subset(helix, 1:4), image) == compact
+  # 2D images
+  fan = circular_cone_beam(; angles, dso=60, dsd=120, nu=33, nv=1, du=2.0)
+  @test tile(fan, GridGeometry((32, 30); center=(0, 0))) == rows
+  # projectors keep the tile of their geometry, and subsets get their own
+  for P in (SiddonProjector, JosephProjector, DistanceDrivenProjector)
+    op = P(image, c)
+    @test launch_tile(op) == rows
+    @test launch_layout(op, nothing, c, KA.CPU()) == ()
+    @test launch_tile(subset(op, 1:5:20)) == (16, 1, 4)
+  end
 end
 
 # Forward and back projection with tiles and workgroup sizes equal the defaults; the back
@@ -56,7 +121,8 @@ end
   rays = RayList(g)
   x, y = rand(8, 7, 6), rand(13, 9, 5)
   ray_configs = (LaunchConfig(; layout=(8, 8)), LaunchConfig(; workgroupsize=64, layout=(8, 8)),
-                 LaunchConfig(; workgroupsize=32, layout=(4, 2)), LaunchConfig(; workgroupsize=7))
+                 LaunchConfig(; workgroupsize=32, layout=(4, 2)), LaunchConfig(; workgroupsize=7),
+                 LaunchConfig(; layout=(8, 1, 4)), LaunchConfig(; layout=(1, 4, 2)), LaunchConfig(; layout=(4, 4, 4)))
   # runs of voxels: the hits of a run follow from the first by adding steps, rounded differently
   voxel_configs = (LaunchConfig(; layout=(1,)), LaunchConfig(; layout=(3,)), LaunchConfig(; workgroupsize=7, layout=(8,)),
                    LaunchConfig(; workgroupsize=7))
@@ -79,7 +145,7 @@ end
   @test JosephProjector(image, g).launch === nothing
 end
 
-# Each projector checks the length of the layout: tiles (tu, tv) for the ray-driven projectors, runs
+# Each projector checks the length of the layout: tiles (tu, tv) or (tu, tv, tk) for the ray-driven projectors, runs
 # (R,) for the voxel-driven one; () and nothing (the default) for all. The voxel-driven
 # defaults on the CPU: runs of 8 voxels, the backend's workgroups (runs ask for no workgroup size).
 @testitem "launch: layouts of the projectors" tags = [:operators] begin
@@ -91,7 +157,9 @@ end
   tiles, runs = LaunchConfig(; layout=(4, 2)), LaunchConfig(; layout=(3,))
   for P in (SiddonProjector, JosephProjector, DistanceDrivenProjector)
     @test P(image, g; launch=tiles).launch === tiles && P(image, g; launch=LaunchConfig()).launch == LaunchConfig()
+    @test P(image, g; launch=LaunchConfig(; layout=(8, 1, 8))).launch.layout === (8, 1, 8)
     @test_throws ArgumentError P(image, g; launch=runs)
+    @test_throws ArgumentError P(image, g; launch=LaunchConfig(; layout=(2, 2, 2, 2)))
   end
   @test VoxelDrivenProjector(image, g; launch=runs).launch === runs
   @test VoxelDrivenProjector(image, g; launch=LaunchConfig()).launch == LaunchConfig()
