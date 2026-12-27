@@ -6,7 +6,7 @@
 # reconstruction degrades away from the plane of the orbit, the more the larger the cone angle.
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, CairoMakie
-using Tomograms: axiscoords
+using CTOperators.Tomograms: axiscoords
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "tutorial_figures.jl")) #hide
 nothing #hide
 

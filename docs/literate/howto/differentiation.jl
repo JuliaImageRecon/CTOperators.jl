@@ -13,7 +13,7 @@
 # Derivatives with respect to the geometry (positions of source and detector) are not provided.
 
 using CTOperators, ImagePhantoms, Zygote, CairoMakie, LinearAlgebra, Random
-using Tomograms: axiscoords
+using CTOperators.Tomograms: axiscoords
 
 n = 64
 image = GridGeometry((n, n); center=(0, 0))

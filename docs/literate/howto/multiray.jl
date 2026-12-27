@@ -8,7 +8,7 @@
 # placed and weighted, and [Comparing Projectors](@ref) when it matters.
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, LinearAlgebra, CairoMakie
-using Tomograms: axiscoords
+using CTOperators.Tomograms: axiscoords
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "tutorial_figures.jl")) #hide
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "multiray_figures.jl")) #hide
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "comparison_figures.jl")) #hide

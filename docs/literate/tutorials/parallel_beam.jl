@@ -5,7 +5,7 @@
 # reconstructs the slice, first by plain back projection and then iteratively.
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, CairoMakie
-using Tomograms: axiscoords
+using CTOperators.Tomograms: axiscoords
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "tutorial_figures.jl")) #hide
 nothing #hide
 

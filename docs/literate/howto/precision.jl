@@ -15,7 +15,7 @@
 # the others cost on a small example.
 
 using CTOperators, BFloat16s, ImagePhantoms, LinearAlgebra
-using Tomograms: axiscoords
+using CTOperators.Tomograms: axiscoords
 
 n = 32
 image = GridGeometry((n, n, n); center=(0, 0, 0))

@@ -22,7 +22,7 @@
 # fontconfig, or set LOGO_FONT to the path of Inter-Bold.otf.
 
 using CTOperators
-using Tomograms: axiscoords
+using CTOperators.Tomograms: axiscoords
 using FreeType
 using Printf
 

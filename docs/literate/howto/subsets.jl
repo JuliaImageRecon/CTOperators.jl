@@ -7,7 +7,7 @@
 # [RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl).
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, CairoMakie
-using Tomograms: axiscoords
+using CTOperators.Tomograms: axiscoords
 using LinearAlgebra: norm
 
 # A 2D Shepp-Logan phantom of 128² pixels and 180 parallel-beam views:

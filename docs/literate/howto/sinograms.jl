@@ -8,7 +8,7 @@
 
 using CTOperators, Sinograms, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection
 using CairoMakie, LinearAlgebra
-using Tomograms: axiscoords
+using CTOperators.Tomograms: axiscoords
 using ImageGeoms: ImageGeom
 
 # ## A Sinograms geometry in a projector

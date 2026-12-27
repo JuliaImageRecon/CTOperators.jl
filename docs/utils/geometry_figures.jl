@@ -2,7 +2,7 @@
 # CairoMakie.
 
 include(joinpath(@__DIR__, "scan_drawing.jl"))
-using Tomograms: axiscoords, spacing
+using CTOperators.Tomograms: axiscoords, spacing
 
 # the edges of the box covered by the voxels of an image grid (2D: thickness 1 at z = 0)
 function draw_volume!(ax, image; color=:gray40)

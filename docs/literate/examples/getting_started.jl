@@ -5,7 +5,7 @@
 # [RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl).
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection
-using Tomograms: axiscoords
+using CTOperators.Tomograms: axiscoords
 using CairoMakie, Random   # for the figures and the noise of this example
 using WGLMakie, Bonito #hide
 WGLMakie.activate!(px_per_unit=2, scalefactor=1) #hide

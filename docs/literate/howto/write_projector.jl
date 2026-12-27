@@ -8,7 +8,7 @@
 # with this projector.
 
 using CTOperators, KernelAbstractions, Atomix, LinearAlgebra, ImagePhantoms
-using Tomograms: axiscoords
+using CTOperators.Tomograms: axiscoords
 using CTOperators: VoxelGrid, to_index, clip, device_geometry, storage_array
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "sampling_figures.jl")) #hide
 nothing #hide
