@@ -55,12 +55,12 @@ end
 end
 
 # The default tiles on GPUs: of one detector row and several views if every row stays at one height
-# over the scan, of one column if the columns do, else compact ones of 4 views
+# over the scan, of one column if the columns do, else of one view
 @testitem "launch: default tiles of a geometry" tags = [:operators] begin
   using CTOperators: KA, default_tile, VoxelGrid, launch_layout, launch_tile
   using Adapt, LinearAlgebra
   tile(g, image) = default_tile(g, VoxelGrid{Float64}(image))
-  rows, columns, compact, single = (8, 1, 8), (1, 8, 8), (4, 4, 4), (8, 8, 1)
+  rows, columns, single = (8, 1, 8), (1, 8, 8), (8, 8, 1)
   image = GridGeometry((32, 30, 28); center=(0.3, 0, -0.2))
   angles = range(0, 2pi, 21)[1:20]
   cone(; kwargs...) = circular_cone_beam(; angles, dso=60, dsd=120, nu=33, nv=21, du=2.0, kwargs...)
@@ -77,29 +77,27 @@ end
   @test tile(CTOperators.projection_geometry(fused), image) == rows
   arc = cone(; detector=:arc)
   @test tile(CTOperators.Shifted(arc, repeat([0.4, 0.1], 1, 20)), image) == rows
-  @test tile(CTOperators.Shifted(arc, [zeros(1, 20); (1:20)']), image) == compact
+  @test tile(CTOperators.Shifted(arc, [zeros(1, 20); (1:20)']), image) == single
   # heights that differ by less than a voxel count as one: a source that wobbles by 0.4 and by 4 voxels
   wobble(h) = cone(; source_z=h .* sin.(5 .* angles))
   @test tile(wobble(0.2), image) == rows
-  @test tile(wobble(2.0), image) == compact
+  @test tile(wobble(2.0), image) == single
   # voxels twice as high: the same wobble in half as many voxels
-  @test tile(wobble(0.9), image) == compact
+  @test tile(wobble(0.9), image) == single
   @test tile(wobble(0.9), GridGeometry((32, 30, 14); spacing=(1.0, 1.0, 2.0), center=(0, 0, 0))) == rows
   # rows that change their height: a helix, a rotation about x, a tilted detector, inclined parallel rays
   helix = helical_cone_beam(; angles, pitch=40, dso=60, dsd=120, nu=33, nv=21, du=2.0)
-  @test tile(helix, image) == compact
+  @test tile(helix, image) == single
   about_x(m) = m[[3, 1, 2], :]
-  @test tile(ConeBeam(about_x.((c.source, c.center, c.u, c.v))...; nu=33, nv=21), image) == compact
+  @test tile(ConeBeam(about_x.((c.source, c.center, c.u, c.v))...; nu=33, nv=21), image) == single
   roll = cosd(20) .* c.u .+ sind(20) .* c.v, cosd(20) .* c.v .- sind(20) .* c.u
-  @test tile(ConeBeam(c.source, c.center, roll...; nu=33, nv=21), image) == compact
+  @test tile(ConeBeam(c.source, c.center, roll...; nu=33, nv=21), image) == single
   inclined = parallel.direction .+ [0, 0, tand(30)]
-  @test tile(ParallelBeam(inclined, parallel.center, parallel.u, parallel.v; nu=33, nv=21), image) == compact
-  # fewer than 8 views: tiles of 64 rays in fewer views; a single view, or fewer than 4 if no line is
-  # level: tiles of the detector
+  @test tile(ParallelBeam(inclined, parallel.center, parallel.u, parallel.v; nu=33, nv=21), image) == single
+  # fewer than 8 views: tiles of 64 rays in fewer views; a single view: tiles of the detector
   @test tile(subset(c, 1:5:20), image) == (16, 1, 4)
   @test tile(subset(c, 1:3), image) == (32, 1, 2)
   @test tile(subset(c, 1:1), image) == single
-  @test tile(subset(helix, 1:3), image) == single && tile(subset(helix, 1:4), image) == compact
   # 2D images
   fan = circular_cone_beam(; angles, dso=60, dsd=120, nu=33, nv=1, du=2.0)
   @test tile(fan, GridGeometry((32, 30); center=(0, 0))) == rows

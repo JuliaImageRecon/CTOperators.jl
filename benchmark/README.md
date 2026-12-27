@@ -152,7 +152,8 @@ to 1e-6.
 | parallel256 | (8, 1, 8) | 101 / 237 ms | 32 / 166 ms | 104 / 512 ms | 37 / 465 ms |
 | 2D fan beam, 1024², 720 views | (8, 1, 8) | 24.6 / 27.9 ms | 5.9 / 20.4 ms | 29.5 / 35.0 ms | 6.4 / 28.2 ms |
 
-Geometries whose detector rows do not stay at one height take `(4, 4, 4)`. Forward / back, minimum of
+Geometries whose detector rows do not stay at one height take `(8, 8, 1)`. For laminography
+`(4, 4, 4)` is faster, for helical scans it is 2–4 % slower over forward plus back. Minimum of
 up to 6 runs, same day (`helix256` as above; laminography: 256³ volume, 256² detector, 360 views,
 parallel rays inclined by 30°; axis along `x`: cone128 rotated about the `x` axis):
 

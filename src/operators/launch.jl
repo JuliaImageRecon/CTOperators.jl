@@ -36,8 +36,8 @@ The defaults (`launch=nothing` or `LaunchConfig()`) of the device the projector 
 * ray-driven projectors: on GPUs tiles of 64 rays (in workgroups of 64), on the CPU the order of the
   data. If every detector row stays at one height (`z`) over the whole scan, as in circular cone-beam
   and parallel-beam scans about the `z` axis, the tiles are 8 cells of a row in 8 views,
-  `(8, 1, 8)`; if the columns do, `(1, 8, 8)`; otherwise 4 × 4 cells in 4 views, `(4, 4, 4)`. In
-  scans with fewer views the tiles have more cells;
+  `(8, 1, 8)`; if the columns do, `(1, 8, 8)`; otherwise 8 × 8 cells of a
+  view, `(8, 8, 1)`. In scans of fewer than 8 views, tiles over several views have more cells;
 * the voxel-driven projector: on GPUs runs of 2 voxels, on the CPU runs of 8 voxels, in the
   workgroups KernelAbstractions.jl chooses.
 
@@ -147,15 +147,15 @@ end
 # layout; computed once per projector (`launch_tile`). Rays that run together are fast if they read
 # voxels that are close in memory, where z varies slowest. If every detector row stays at one height
 # over the scan, its rays in all views read the same few layers of the image: tiles of 8 cells of one
-# row in 8 views (in fewer views, more cells). The same for the columns. Otherwise tiles of 4 x 4 cells
-# in 4 views, compact in all directions, or of 8 x 8 cells of one view if there are fewer than 4 views.
+# row in 8 views (in fewer views, more cells). The same for the columns. Otherwise tiles of 8 x 8 cells
+# of one view.
 function default_tile(geometry::AbstractDetectorGeometry, grid::VoxelGrid)
   tk = prevpow(2, clamp(nviews(geometry), 1, 8))
   tk == 1 && return (8, 8, 1)
   host = adapt(Array{Float64}, geometry)
   lines_level(host, grid, 1) && return (div(64, tk), 1, tk)
   lines_level(host, grid, 2) && return (1, div(64, tk), tk)
-  tk < 4 ? (8, 8, 1) : (4, 4, 4)
+  (8, 8, 1)
 end
 default_tile(geometry::CellSampled, grid::VoxelGrid) = default_tile(geometry.geometry, grid)
 default_tile(geometry::AbstractProjectionGeometry, grid::VoxelGrid) = (8, 8, 1)   # not used, see ray_order

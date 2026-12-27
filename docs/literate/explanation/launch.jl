@@ -27,8 +27,8 @@ nothing #hide
 #   in `tk` consecutive views.
 #
 # The figure shows the rays of the first two workgroups, for a small scan with 4 views of 16 × 8
-# cells (`u` to the right, `v` upwards) and workgroups of 16 threads. (The defaults on GPUs are workgroups of 64 threads, with tiles
-# such as `(8, 1, 8)` and `(4, 4, 4)`.)
+# cells (`u` to the right, `v` upwards) and workgroups of 16 threads. (The defaults on GPUs are
+# workgroups of 64 threads, with tiles such as `(8, 1, 8)` and `(8, 8, 1)`.)
 
 fig = launch_figure() #hide
 save("launch_order.png", fig) #hide
@@ -53,8 +53,7 @@ nothing #hide
 # addition, all views of a row are traced before the next row, so workgroups that follow each other
 # read the same layers, while tiles of one view go through the whole image again in every view (the
 # order of the bars). In a helical scan the layers of a row change from view to view, which reduces
-# both effects. Tiles of a few cells in all three directions, such as `(4, 4, 4)`, do not depend on the
-# rows being level.
+# both effects.
 #
 # Tiles only apply to detector geometries. The rays of a [`RayList`](@ref) are always traced in data
 # order, since neighboring entries of a list need not be neighboring rays.
@@ -79,12 +78,13 @@ nothing #hide
 #     and parallel beams perpendicular to the axis, all about the `z` axis): 8 cells of a row in 8
 #     views, `(8, 1, 8)`;
 #   - every detector column does (the same scans with `u` along the axis): `(1, 8, 8)`;
-#   - otherwise, e.g. for helical scans, tilted detectors or a rotation about another axis: 4 × 4
-#     cells in 4 views, `(4, 4, 4)`.
+#   - otherwise, e.g. for helical scans, tilted detectors or a rotation about another axis: 8 × 8
+#     cells of one view, `(8, 8, 1)`.
 #
-#   Heights that differ by at most one voxel count as the same. With fewer than 8 views, a tile has
-#   more cells of the row (column) instead; with fewer than 4 views, the last case takes 8 × 8 cells
-#   of one view, `(8, 8, 1)`;
+#   Heights that differ by at most one voxel count as the same. With fewer than 8 views, a tile of
+#   one row (column) has more cells instead, and a single view takes `(8, 8, 1)`. If neither rows nor
+#   columns keep their height, tiles of a few cells in all three directions, `(4, 4, 4)`, can be
+#   faster, e.g. for laminography;
 # - ray-driven projectors on the CPU: data order, and the workgroup size KernelAbstractions.jl
 #   chooses;
 # - the voxel-driven projector: see [Runs of voxels](@ref launch-runs).
