@@ -7,7 +7,7 @@ using CTOperators, CairoMakie
 using CTOperators: TileOrder, DataOrder, ray_index, nthreads, VoxelGrid, to_index, clip
 
 const LAUNCH_WG = 16
-const LAUNCH_FIRST, LAUNCH_SECOND, LAUNCH_OTHER = "#257de0", "#f47230", "#cbcac4"
+const LAUNCH_FIRST, LAUNCH_SECOND, LAUNCH_OTHER = :steelblue, :orange, "#cbcac4"
 const LAUNCH_INK = "#52514e"
 
 launch_scan() = circular_cone_beam(; angles=range(0, 2pi, 5)[1:4], dso=32, dsd=64, nu=16, nv=8, du=2.0, dv=4.0)

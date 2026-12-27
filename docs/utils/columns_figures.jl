@@ -3,7 +3,7 @@
 
 using CTOperators, CairoMakie
 
-const FIRST, SECOND, BOTH = "#257de0", "#f47230", "#191919"
+const FIRST, SECOND, BOTH = :steelblue, :orange, "#191919"
 
 # One view of a fan beam and an image of 8 x 8 voxels; the weights come from the package, as back
 # projections of single rays.
