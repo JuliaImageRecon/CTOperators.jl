@@ -1,7 +1,7 @@
 # Benchmarks of CTOperators.jl
 
 Compares the projectors of CTOperators.jl (Siddon, Joseph, distance-driven, voxel-driven) with parallelproj (Joseph's
-method, C/OpenMP, Python) and RadonKA.jl (parallel beam as a stack of 2D slices). Run from the
+method, C/OpenMP, Python) and RadonKA.jl (exact intersection lengths, as Siddon's method). Run from the
 repository root with any Julia; the orchestrator uses the standard library only.
 
 ```
@@ -51,25 +51,24 @@ OpenMP).
     conda-forge by CondaPkg.jl into `envs/parallelproj/.CondaPkg` (its compiled backend is not on
     PyPI); arrays are passed without copies (a Julia `(nx, ny, nz)` array is a C-ordered
     `(nz, ny, nx)` array).
-  - `radonka`: `radon`/`backproject` on the same image size, number of angles and detector cells
-    per slice. Its geometry is not expressed in our rays, so only the time is compared.
+  - `radonka`: `radon!`/`backproject!` with the rays of our geometry, for the circular cone beams
+    (`RadonFlexibleCone`) and the parallel beams (`RadonParallelRectangle`); it has no helical scans. Its
+    projection data have the order `(u, view, v)`, ours `(u, v, view)`.
   - `ctoperators-<method>-rocm` and `-cuda`, `radonka-rocm`: the same on a GPU,
     with image, data (and RadonKA's angles) as `ROCArray`s. Adapters for devices define
     `device_array` (moves the worker's arrays to the device), `synchronize` (the timings wait for
-    the device) and `device_name`; the defaults are those of the CPU. RadonKA requires
-    KernelAbstractions 0.9, so its environment resolves an older AMDGPU (2.8) than ours (2.10).
+    the device) and `device_name`; the defaults are those of the CPU.
 
 Results go to `out/<time>-<suite>.csv` (not versioned), one row per library, problem and thread
 count, with the device.
 
-The methods differ: Siddon's weights are exact intersection lengths, Joseph's interpolate linearly
-within planes, RadonKA's interpolate in a circular field of view. The error column shows what each
-costs in accuracy on the same phantom.
+The methods differ: Siddon's and RadonKA's weights are exact intersection lengths, Joseph's interpolate linearly
+within planes. The error column shows what each costs in accuracy on the same phantom.
 
 ## Results
 
 CPU only, Float32, AMD Ryzen 9 9900X (12 cores, 24 threads), Julia 1.13.3, CTOperators at e427496,
-parallelproj 2.0.7, RadonKA 0.6.3; quick suite, minimum time, 2026-10-31. CTOperators (Joseph) measured
+parallelproj 2.0.7; quick suite, minimum time, 2026-10-31. CTOperators (Joseph) measured
 later the same day; Siddon and parallelproj, measured again in that run, agree with these rows to
 10 %.
 
@@ -81,7 +80,6 @@ later the same day; Siddon and parallelproj, measured again in that run, agree w
 | parallel128 | CTOperators (Siddon) | 62 ms | 133 ms | 0.79 s | 2.01 s | 0.0124 |
 | parallel128 | CTOperators (Joseph) | 104 ms | 302 ms | 1.32 s | 5.08 s | 0.0085 |
 | parallel128 | parallelproj (Joseph) | 146 ms | 363 ms | 1.61 s | 5.50 s | 0.0085 |
-| parallel128 | RadonKA | 177 ms | 185 ms | 3.45 s | 3.39 s | — |
 
 cone128: 128³ volume, cone beam with a 128² detector and 180 views (2.95 M rays). parallel128: 128³
 volume, parallel beam with a 128² detector and 180 views. Phantom error: relative error of the
@@ -93,11 +91,11 @@ faster than Joseph forward and 2.0 to 2.5× back.
 
 ### GPU
 
-AMD Radeon RX 7900 XT (ROCm 7.2, AMDGPU.jl 2.10; RadonKA with AMDGPU 2.8), Float32, standard suite, minimum
+AMD Radeon RX 7900 XT (ROCm 7.2, AMDGPU.jl 2.10), Float32, standard suite, minimum
 time, 2026-11-01. CTOperators with `LaunchConfig(; layout=(8, 8), backprojection=:rays)`, workgroups of 64.
 The defaults are faster for most of these problems, see [Tiles over the views](#tiles-over-the-views-gpu) and
 [Back projection by voxels](#back-projection-by-voxels-gpu). The column "forward, before" is the earlier run
-at 4d3b472 with the backend's workgroups and data order, as are RadonKA's rows. The CPU columns (24 threads)
+at 4d3b472 with the backend's workgroups and data order. The CPU columns (24 threads)
 were measured with the earlier run; the CPU code path is unchanged. The phantom errors on the GPU equal those
 on the CPU.
 
@@ -107,14 +105,12 @@ on the CPU.
 | cone128 | CTOperators (Joseph) | 6.3 ms | 7.2 ms | 30.7 ms | 138 ms | 336 ms | 22× / 11× |
 | parallel128 | CTOperators (Siddon) | 4.9 ms | 5.6 ms | 10.9 ms | 57 ms | 134 ms | 12× / 12× |
 | parallel128 | CTOperators (Joseph) | 5.9 ms | 7.2 ms | 28.8 ms | 105 ms | 310 ms | 18× / 11× |
-| parallel128 | RadonKA | 20.3 ms | – | 30.4 ms | 180 ms | 186 ms | 9× / 6× |
 | cone256 | CTOperators (Siddon) | 109 ms | 147 ms | 260 ms | 1.21 s | 2.48 s | 11× / 10× |
 | cone256 | CTOperators (Joseph) | 108 ms | 231 ms | 537 ms | 2.26 s | 5.15 s | 21× / 10× |
 | helix256 | CTOperators (Siddon) | 53 ms | 61 ms | 118 ms | 0.65 s | 1.29 s | 12× / 11× |
 | helix256 | CTOperators (Joseph) | 59 ms | 104 ms | 272 ms | 1.30 s | 2.82 s | 22× / 10× |
 | parallel256 | CTOperators (Siddon) | 102 ms | 166 ms | 236 ms | 0.89 s | 2.05 s | 9× / 9× |
 | parallel256 | CTOperators (Joseph) | 111 ms | 224 ms | 512 ms | 1.74 s | 4.85 s | 16× / 9× |
-| parallel256 | RadonKA | 91 ms | – | 252 ms | 2.96 s | 3.02 s | 33× / 12× |
 
 cone256: 256³ volume, cone beam with a 256² detector and 360 views (23.6 M rays); helix256: 256³
 volume, helical cone beam with 540 views over three turns; parallel256: 256³ volume, parallel beam
@@ -134,9 +130,37 @@ Observations:
   precomputed ray list (540 MB) gives the same times.
 - From 128³ to 256³ the work grows 16× (8× the rays, each twice as long), our GPU times 17–21×
   forward (26–32× before) and 17–22× back.
-- RadonKA, slice by slice, is faster than our parallel-beam forward projection with tiles of one view at 256³
-  (91 ms against 102 ms; 32 ms with the default tiles), slower at 128³ (20 ms against 4.9 ms).
 - By rays with these tiles, Joseph's back projection takes 4–5× its forward projection, Siddon's about 2.3×.
+
+### RadonKA on the same rays
+
+[RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl) 0.7.1 and CTOperators at f00b3eb with the default launch
+configuration, both with KernelAbstractions 0.10, Float32, minimum time, 2026-12-27. Siddon and RadonKA compute
+the same operator and have the same phantom errors. Forward / back.
+
+AMD Radeon RX 7900 XT, AMDGPU.jl 2.13 (also the desktop GPU in use: approximate):
+
+| problem | Siddon | Joseph | RadonKA |
+|---|---|---|---|
+| cone128 | 2.4 / 5.0 ms | 2.4 / 3.8 ms | 1.5 / 3.9 ms |
+| cone256 | 51 / 68 ms | 62 / 49 ms | 22 / 50 ms |
+| helix256 | 51 / 45 ms | 51 / 35 ms | – |
+| parallel128 | 1.8 / 9.1 ms | 2.1 / 27 ms | 1.4 / 1.5 ms |
+| parallel256 | 29 / 165 ms | 34 / 462 ms | 7.4 / 7.5 ms |
+
+AMD Ryzen 9 9900X, 24 threads:
+
+| problem | Siddon | Joseph | RadonKA |
+|---|---|---|---|
+| cone128 | 68 / 154 ms | 146 / 342 ms | 71 / 58 ms |
+| parallel128 | 45 / 123 ms | 112 / 310 ms | 3.7 / 44 ms |
+
+- Cone beams on the GPU: RadonKA's forward projection is 1.6 to 2.3× faster than Siddon's, its back projection
+  1.3 to 1.4×. Joseph's back projection takes about as long as RadonKA's.
+- Parallel beams: RadonKA is faster throughout, on the GPU 22× in the back projection of parallel256. Its rays
+  stay in one slice, and it handles the slices together; CTOperators traces every ray on its own.
+- Cone beam on the CPU: the forward projections take about the same time, RadonKA's back projection is 2.7×
+  faster than Siddon's.
 
 ### Tiles over the views (GPU)
 

@@ -9,3 +9,6 @@ StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 
 [sources]
 CTOperators = {path = "../../.."}
+
+[compat]
+RadonKA = "0.7"

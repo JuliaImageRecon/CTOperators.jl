@@ -94,8 +94,8 @@ y = op * rand(Float32, 128, 128, 128)        # projections, size (256, 128, 360)
 - [Sinograms.jl](https://github.com/JuliaImageRecon/Sinograms.jl) describes CT geometries and
   provides analytic reconstruction (FBP, FDK); the projectors accept its geometries directly.
 - [RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl) computes Radon transforms and back
-  projections, parallel-beam (also attenuated) and of arbitrary in-plane rays, slice by slice with
-  KernelAbstractions.jl, also on GPUs.
+  projections with KernelAbstractions.jl, also on GPUs: parallel beams (also attenuated), arbitrary
+  rays within the slices, and cone beams.
 - [SPECTrecon.jl](https://github.com/JuliaImageRecon/SPECTrecon.jl) provides forward and back
   projectors and ML-EM reconstruction for SPECT.
 - [LinearOperatorCollection.jl](https://github.com/JuliaImageRecon/LinearOperatorCollection.jl)
