@@ -101,14 +101,16 @@ nothing #hide
 #
 # * **In its kernel** ("fused"): Siddon's and Joseph's methods sample the detector cells in their
 #   kernels. Each thread handles one data element and traces its `K` rays; the operator is a
-#   projector on a geometry with several rays per cell. On GPUs, the back projection of points that
-#   are the same in every cell can go by voxels instead (see [Back Projection by Voxels](@ref)).
+#   projector on a geometry with several rays per cell. On GPUs, the back projection goes by voxels
+#   instead if the points are the same in every cell and the geometry allows it (see [Back Projection
+#   by Voxels](@ref)).
 # * **One projector per sample** ("sequential"): every other projector. `sampled` builds a projector
 #   on a shifted geometry for each sample and sums them with their weights per view in a
-#   [`SampleSum`](@ref). It costs `K` projections and holds one data and
-#   one image buffer. Shifting a geometry moves all its cells alike, so sequential detector sampling
-#   needs points that are the same in every cell ([`CTOperators.varies_per_cell`](@ref)); jittered
-#   and random points need a projector that samples in its kernel.
+#   [`SampleSum`](@ref). It costs `K` projections and holds one data and one image buffer, and the
+#   buffer of every projector that back projects by voxels. Shifting a geometry moves all its cells
+#   alike, so sequential detector sampling needs points that are the same in every cell
+#   ([`CTOperators.varies_per_cell`](@ref)); jittered, random and Gaussian points need a projector
+#   that samples in its kernel.
 #
 # The keyword `execution` chooses: `:auto` (in the kernel where the projector can, else one projector
 # per sample), `:fused` or `:sequential`. What is possible at all is decided by dispatch on the
@@ -144,13 +146,13 @@ nothing #hide
 #   the plain geometry in our benchmark (128³ on a GPU, see below).
 # * The kernels are those of the plain projectors: each thread handles one data element. For a cell
 #   with several rays it traces the `K` rays one after the other and adds them up (forward), or
-#   first sums the ray weights and then lets every ray add its share (back). No memory per ray is
-#   needed.
+#   first sums the ray weights and then lets every ray add its share (back, by rays). By voxels, the
+#   threads go over the image once per ray of the cell. No memory per ray is needed.
 # * The time is about `K` times that of one ray; jittered offsets and Gaussian ray weights added
 #   nothing measurable on a GPU (see the
 #   [benchmarks](https://github.com/JuliaImageRecon/CTOperators.jl/blob/main/benchmark/README.md#several-rays-per-cell-gpu)).
 # * The ray mask applies per data element (a masked element skips all its rays), the clipping to the
-#   bounding box of the image mask per ray.
+#   bounding box of the image mask per ray; by voxels, the data of masked elements are set to zero.
 # * `sampled(subset(op, views); ...)` numbers the views of the subset anew, so its random offsets
 #   differ from those of the same views of `sampled(op; ...)`: subset after sampling.
 # * The voxel-driven projector samples the detector cells through one projector per sample.

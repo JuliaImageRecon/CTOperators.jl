@@ -88,7 +88,8 @@ end
     ColumnBuffers
 
 The buffers of the back projection by voxels for up to `nviews` views: `weighted_data`, the projection
-data of these views times the lengths of the rays (0 for masked rays), in the order of the data, and the
+data of these views times the lengths of the rays and, with several rays per cell, their normalized
+weights (0 for masked rays), in the order of the data, and the
 tables of the rays, `columns` per detector column and view and `views` per view. The many voxels on a ray
 read its value, so the weighting is done once, ahead. `reach` is from [`CTOperators.column_reach`](@ref).
 """
@@ -111,7 +112,8 @@ end
 # The buffers a projector allocates for the back projection by voxels, or `nothing` if it back projects
 # by rays: by the option `backprojection` of `launch`, the device and the geometry. `within` is the distance
 # in voxels within which the method gives weight to a ray, at most 1. In images of one layer a thread has only
-# one voxel per path, and rays are about as fast or faster.
+# one voxel per path, and which way is faster depends on the method, the detector and the size
+# (benchmark/README.md); :auto takes rays there.
 function column_buffers(launch, name, geometry, grid; within=1)
   config = isnothing(launch) ? LaunchConfig() : launch
   on_cpu = KA.get_backend(storage_array(geometry)) isa KA.CPU

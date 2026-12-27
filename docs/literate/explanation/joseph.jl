@@ -105,7 +105,8 @@ nothing #hide
 #   the volume count as zero.
 # - The forward projection runs one thread per data element; the back projection adds the weighted
 #   values of every sample (four in 3D, two in 2D) with atomic additions. On GPUs, for many cone-beam
-#   scans, it runs one thread per 16 voxels instead, without atomic additions; see
+#   scans, it runs one thread per 16 voxels above each other (along `z`) instead, without atomic
+#   additions; see
 #   [Back Projection by Voxels](@ref).
 # - How the rays are distributed over the threads of a GPU is not part of the method; see
 #   [Workgroups, Ray Order and Runs of Voxels](@ref).

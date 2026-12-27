@@ -12,7 +12,8 @@
 # from all rays that pass them. Both give the same result up to rounding. The
 # [`SiddonProjector`](@ref) and the [`JosephProjector`](@ref) have both, and on GPUs they take voxels
 # where the geometry allows it, because that is faster. This page describes why, how it works and when
-# it applies.
+# it applies. It is not another projection method: the weights stay those of the forward projection,
+# unlike with the [`VoxelDrivenProjector`](@ref).
 
 using CTOperators
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "columns_figures.jl")) #hide
@@ -33,7 +34,8 @@ nothing #hide
 # ```
 #
 # The figure shows two threads that run at the same time, for one slice of an image and one view, with
-# the weights of Joseph's method.
+# the weights of Joseph's method. On the right each thread also takes the voxels above and below its
+# own, as the next section explains.
 
 fig = threads_figure() #hide
 save("columns_threads.png", fig) #hide
@@ -58,17 +60,19 @@ nothing #hide
 # of the cells around that point can pass it.
 #
 # In cone-beam scans whose detector columns run along the rotation axis `z`, much of this work is
-# shared. All rays of a detector column lie in one plane parallel to `z`. Seen along `z`, as in the
-# figure, they are the same line; they differ only in their height. So whatever a thread calculates
-# in this view holds for all voxels above each other, and one thread handles 16 of them:
+# shared. All rays of a detector column lie in one plane parallel to `z`. Seen from above, as in the
+# figure, they are the same line; they differ only in their height. So the detector columns that
+# pass a voxel, and the path of their rays through it as seen from above, are the same for all voxels
+# above each other. They are calculated once for a stack of 16 voxels, which one thread handles:
 #
-# 1. For each view, project the voxel onto the detector and take the detector columns around it.
-# 2. For each of these columns, calculate the path of its rays through the voxel in the plane.
-# 3. Add up the detector rows that pass the voxels above each other. On this path the rays of a column
-#    have evenly spaced heights, so the thread can calculate which rows these are.
+# 1. For each view, project the stack onto the detector and take the detector columns around it.
+# 2. For each of these columns, calculate where its rays pass through the stack, seen from above.
+# 3. For each voxel of the stack, add up the detector rows whose rays pass it. The rays of a column have
+#    evenly spaced heights there, so the thread can calculate which rows these are.
 #
 # The two methods differ in the second and third step. The next figure shows them from the side, for
-# four voxels and the rays of one detector column.
+# four voxels of a stack and the rays of one detector column. All four belong to the same thread; the
+# colors only tell neighboring voxels apart.
 
 fig = stack_figure() #hide
 save("columns_stack.png", fig) #hide
@@ -79,7 +83,7 @@ nothing #hide
 # voxel on their way through the stack, and this voxel gets the whole value. A ray that crosses the
 # face between two voxels is split there: the color of each part shows the voxel that gets it.
 #
-# In [Joseph's Method](@ref) (right) only the height of the ray in the center plane of the layer
+# In [Joseph's Method](@ref) (right) only the height of the ray in the center plane of the voxels
 # counts (dashed line). The ray is split between the two voxels whose centers (short lines) are above
 # and below it, and the closer one gets more: the circles show the two shares.
 #
@@ -87,13 +91,12 @@ nothing #hide
 # reads the same data values and adds up its own parts.
 #
 # The weights are the same as in the forward projection, so the back projection is still its exact
-# adjoint up to rounding. This is different from the [Voxel-Driven Method](@ref), which also
-# projects the voxels onto the detector, but interpolates the data there.
+# adjoint up to rounding. Going by voxels only changes how the work is distributed. The
+# [Voxel-Driven Method](@ref) also projects the voxels onto the detector, but it is a method of its own
+# with other weights: it interpolates the data at the projected voxel center.
 #
 # The idea to back project cone beams column by column over the voxels is from
-# [RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl), which does this for the exact lengths of the
-# rays in the voxels, with running sums along the detector columns. The implementation here is our own
-# and adds up the rows directly.
+# [RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl); the implementation here is our own.
 #
 # ## When it applies
 #
@@ -102,39 +105,46 @@ nothing #hide
 # in every view
 #
 # - detector columns along `z` and rows perpendicular to `z`;
-# - the image between the source and the detector;
+# - the image, or the bounding box of its mask, between the source and the detector and more than two
+#   voxels away from the source;
 # - rays that cross more voxels along `x` or `y` than along `z`.
 #
 # With several rays per cell (see [Use Several Rays per Cell](@ref)) it works when the points are the
 # same in every cell, as for `RegularPoints` and `Points`: the first rays of all cells then form
-# columns, as do the second rays, and so on. The threads go over the voxels once for each of them and
-# add to the image directly, with the same buffer. Jittered and random points differ from cell to
-# cell, so the rays of a detector column have different paths.
+# columns, as do the second rays, and so on. The projector back projects these sets of rays one after
+# the other into the same image and reuses the buffer described below, so more rays per cell need no
+# more memory. Jittered, random and Gaussian points differ from cell to cell, so the rays of a
+# detector column have different paths.
 #
-# All other cases are back projected by rays: tilted detectors, parallel beams, jittered and random
-# points and a [`RayList`](@ref). So are images of one layer,
-# where a thread has only one voxel per path, and everything on the CPU, where atomic operations cost
-# less and the faster way depends on the problem. The other projectors have only one way: the
-# distance-driven method goes by rays, the voxel-driven method by voxels.
+# All other cases are back projected by rays: tilted detectors, parallel beams, points that differ
+# from cell to cell, a curved detector sampled with one projector per sample (see
+# [Sampling the Detector Cells](@ref)) and a [`RayList`](@ref). By default, so are 2D images and
+# volumes with a single `z` slice, where there is no stack to share the work, and everything on the
+# CPU, where atomic operations cost less; there, the faster way depends on the problem. The other
+# projectors have only one way: the distance-driven method goes by rays, the voxel-driven method by
+# voxels.
 #
 # ## The buffer
 #
-# The weight of a ray in a voxel contains, in both methods, a factor that is the same for all voxels of
-# the ray: its length from the source to the detector cell, which takes a square root to calculate. A ray
-# passes several hundred voxels in an image of 256³, and by voxels each of them would calculate the
-# length again. So the projector multiplies the data by the lengths of the rays first, once per
-# value, and stores the result in a buffer. Masked rays become zero in the same step. The threads of
-# the voxels then only read the buffer.
+# Both methods calculate which fraction of a ray, from the source to the detector cell, belongs to a
+# voxel, and multiply it by the length of the whole ray. This length is the same for all voxels of the
+# ray and takes a square root to calculate. A ray passes several hundred voxels in an image of 256³, and
+# by voxels each of them would calculate the length again. So the projector multiplies the data by the
+# lengths of the rays first, once per value, and stores the result in a buffer. Masked rays become zero
+# in the same step, and with several rays per cell the weight of the ray is multiplied as well. The
+# threads of the voxels then only read the buffer.
 #
-# The buffer does not hold the whole scan. The views are taken in batches of 16: the projector fills
+# The buffer does not hold the whole scan. The views are taken in batches of 16 (the option `viewbatch`,
+# which has nothing to do with the 16 voxels per thread, a fixed number): the projector fills
 # the buffer with the weighted data of one batch, back projects it, and continues with the next. So
 # its size depends on the detector, not on the number of views. A batch of 256 × 256 cells takes 4 MB
 # in `Float32`, one of 2048 × 2048 cells 268 MB. Small tables of the rays are added to this, but no
 # copy of the image.
 #
-# The buffer is allocated with the projector and reused by every back projection. Two consequences:
+# Only projectors that back project by voxels have a buffer. It is allocated with the projector and
+# reused by every back projection. Two consequences:
 #
-# - A projector must not be applied by several tasks at the same time. Give every task its own.
+# - Such a projector must not be applied by several tasks at the same time. Give every task its own.
 # - Every projector has its own buffer, also each one made with [`subset`](@ref) or
 #   [`subset_blocks`](@ref). With many subsets and a large detector, smaller batches save memory.
 #
@@ -142,7 +152,10 @@ nothing #hide
 #
 # The keyword `launch` takes a [`LaunchConfig`](@ref) with two options for this: `viewbatch`, the
 # number of views per batch, and `backprojection`, which is `:auto` (the default described above),
-# `:rays` or `:voxels`:
+# `:rays` or `:voxels`. Keep `:auto` unless a measurement of your problem says otherwise. `:voxels`
+# also works on the CPU and for 2D images; for a geometry that does not meet the conditions above it
+# gives an `ArgumentError`. The choice changes the result only by rounding, as this example on the CPU
+# shows:
 
 image = GridGeometry((32, 32, 32); center=(0, 0, 0))
 geometry = circular_cone_beam(; angles=range(0, 2pi, 61)[1:60], dso=64, dsd=128, nu=32, nv=32, du=2, dv=2)
@@ -152,5 +165,7 @@ y = by_rays * ones(Float32, 32, 32, 32)
 x_rays, x_voxels = adjoint(by_rays) * y, adjoint(by_voxels) * y
 maximum(abs, x_rays - x_voxels) / maximum(x_rays)
 
-# Measurements are in our
+# On an AMD Radeon RX 7900 XT, the back projection of a circular cone beam into 256³ voxels takes a
+# third of the time by voxels with Siddon's method, and about a ninth with Joseph's. More
+# measurements are in our
 # [benchmarks](https://github.com/JuliaImageRecon/CTOperators.jl/blob/main/benchmark/README.md).

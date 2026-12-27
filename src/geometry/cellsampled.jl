@@ -316,7 +316,6 @@ function in_plane(g::CellSampled)
   multiray(g.geometry, g.points, g.weights, g.views, InPlane())
 end
 
-# subcells along v would all fall onto v = 0 and trace the same rays several times
 """
     one_layer(image::GridGeometry)
 
@@ -326,6 +325,7 @@ a tilted ray may leave the layer.
 """
 one_layer(image::GridGeometry) = ndims(image) == 2 || size(image, 3) == 1
 
+# subcells along v would all fall onto v = 0 and trace the same rays several times
 check_in_plane(p::Union{RegularPoints,JitteredPoints}) =
   p.sv == 1 || throw(ArgumentError("an image one voxel thick in z needs one row of rays: use $(nameof(typeof(p)))(su, 1)"))
 check_in_plane(p) = nothing
@@ -333,9 +333,10 @@ check_in_plane(p) = nothing
 """
     varies_per_cell(points::AbstractPoints) -> Bool
 
-Whether the offsets of `points` depend on the detector cell and the view (`true` for random
-positions). Sampling that runs sequentially, as one projector per offset (see [`sampled`](@ref)),
-needs offsets that do not: it shifts a whole geometry. `true` for custom strategies unless they
+Whether the offsets of `points` differ between the detector cells of a view (`true` for random
+positions). Sampling that runs sequentially, as one projector per offset (see [`sampled`](@ref)), and
+the [back projection by voxels](@ref "Back Projection by Voxels") need offsets that do not; they may
+differ between views. `true` for custom strategies unless they
 define a method.
 """
 varies_per_cell(::AbstractPoints) = true

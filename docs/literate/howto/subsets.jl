@@ -36,8 +36,8 @@ size(r), size(c)
 #
 # `subset(op, views)` is the projector of some of the views, sharing the image geometry.
 # Ordered-subset methods interleave the views so that consecutive subsets see the object from
-# different directions. `subset_blocks(op, n)` returns the projectors of `n` interleaved subsets and,
-# for each, the indices of its data in `vec(y)`. A `RowBlockOp` of
+# different directions. `subset_blocks(op, nsubsets)` returns the projectors of `nsubsets` interleaved
+# subsets and, for each, the indices of its data in `vec(y)`. A `RowBlockOp` of
 # [LinearOperatorCollection.jl](https://github.com/JuliaImageRecon/LinearOperatorCollection.jl) stacks
 # them into one operator that equals `op`, but knows its blocks; the solver below takes it as the
 # keyword `blocks`:
@@ -81,6 +81,10 @@ nothing #hide
 # ![OS-SART and SIRT](os_sart.png)
 
 # On a GPU, the blocks of interleaved views gather their data with index vectors on the device;
-# `subset_blocks(op, n; mode=:contiguous)` takes consecutive views instead, whose data needs no
+# `subset_blocks(op, nsubsets; mode=:contiguous)` takes consecutive views instead, whose data needs no
 # copies. The same blocks serve other ordered-subset methods, for example OS-EM for emission data,
 # which divides by the column sums of the block as well.
+#
+# If the back projection goes by voxels (see [Back Projection by Voxels](@ref)), every block holds its
+# own buffer with the data of up to 16 views. With many subsets and a large detector, make it smaller
+# with `launch=LaunchConfig(; viewbatch=4)` when you create `op`; the blocks keep this setting.

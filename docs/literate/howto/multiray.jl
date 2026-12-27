@@ -157,8 +157,8 @@ relerr(reconstruct(op_weighted))
 # * The time grows with the number of rays per cell: 4 rays take about 4 times as long. Jittered
 #   points and Gaussian ray weights added nothing measurable on a GPU (see the
 #   [benchmarks](https://github.com/JuliaImageRecon/CTOperators.jl/blob/main/benchmark/README.md#several-rays-per-cell-gpu)).
-#   For Siddon's and Joseph's methods, which sample in their kernels (fused), no extra memory is
-#   needed.
+#   Siddon's and Joseph's methods, which sample in their kernels (fused), need no more memory than
+#   with one ray per cell.
 # * The distance-driven projector refuses detector sampling: its footprint already covers the cell.
 #   The voxel-driven projector samples sequentially, one projector per ray position, held in a
 #   [`SampleSum`](@ref) with a data and an image buffer; its points must be the same in every cell,

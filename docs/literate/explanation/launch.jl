@@ -69,8 +69,8 @@ nothing #hide
 # ## [Effect](@id launch-effect)
 #
 # For the ray-driven projectors the forward projection gives identical results in every
-# configuration. The back projection gives the same results up to rounding, because its atomic
-# additions into the image happen in a different order.
+# configuration. The back projection gives the same results up to rounding, because the additions
+# into the image happen in a different order.
 #
 # The speed depends on the device and the problem; measurements on an AMD Radeon RX 7900 XT are in
 # our [benchmarks](https://github.com/JuliaImageRecon/CTOperators.jl/blob/main/benchmark/README.md).
@@ -85,7 +85,8 @@ nothing #hide
 #   - every detector row stays at one height during the scan (circular cone-beam and fan-beam scans,
 #     and parallel beams perpendicular to the axis, all about the `z` axis): 8 cells of a row in 8
 #     views, `(8, 1, 8)`;
-#   - every detector column does (the same scans with `u` along the axis): `(1, 8, 8)`;
+#   - every detector column stays at one height (the same scans with the detector turned, so that `u`
+#     runs along the axis): `(1, 8, 8)`;
 #   - otherwise, e.g. for helical scans, tilted detectors or a rotation about another axis: 8 × 8
 #     cells of one view, `(8, 8, 1)`.
 #
@@ -100,9 +101,11 @@ nothing #hide
 # A projector moved with `adapt` switches to the defaults of its new device. The tile size was
 # chosen on the GPU of our benchmarks; on other GPUs it is a starting point.
 #
-# To choose the settings yourself, pass a [`LaunchConfig`](@ref) with the keyword `launch`. It
-# applies to the forward and the back projection, on any device, and projectors made from the
-# projector with `subset` or `adapt` keep it:
+# To choose the settings yourself, pass a [`LaunchConfig`](@ref) with the keyword `launch`. Projectors
+# made from the projector with `subset` or `adapt` keep it. The settings apply to the forward and the
+# back projection, on any device, with one exception: the `layout` has no effect on a [back projection
+# by voxels](@ref "Back Projection by Voxels"), which has the options `backprojection` and `viewbatch`
+# described there, and workgroups of 8 × 8 threads on GPUs:
 #
 # ```julia
 # launch = LaunchConfig(; layout=(16, 8))
@@ -115,10 +118,10 @@ nothing #hide
 # `(1, tv, tk)`, take all views of a row (column) before the next one; other tiles go view by view. A
 # field left at `nothing` is derived: the layout is the default described above, and the workgroup
 # size is one tile per workgroup (`tu * tv * tk` threads, 128 in the example) if the device allows
-# workgroups that large; otherwise, and in data order, it is the size KernelAbstractions.jl chooses. A workgroup size that is given is used as it
-# is: with a smaller one several workgroups share a tile, and one larger than the device or the
-# kernel allows gives an error when the projector runs (from KernelAbstractions.jl or the GPU
-# package).
+# workgroups that large; otherwise, and in data order, it is the size KernelAbstractions.jl chooses.
+# A workgroup size that is given is used as it is: with a smaller one several workgroups share a
+# tile, and one larger than the device or the kernel allows gives an error when the projector runs
+# (from KernelAbstractions.jl or the GPU package).
 #
 # The best settings depend on the device and the problem. To find them, time a few combinations on a
 # problem of the size you need (`image`, `geometry` and an image `x` on the device as in
@@ -137,6 +140,9 @@ nothing #hide
 # end
 # ```
 #
+# If the back projection goes by voxels, as for most cone beams on GPUs, only `workgroupsize` changes
+# its time; compare `backprojection=:rays` and `:voxels` there.
+#
 # ## [Runs of voxels](@id launch-runs)
 #
 # The [`VoxelDrivenProjector`](@ref) runs one thread per voxel or per run of voxels, not per ray, so
@@ -146,7 +152,8 @@ nothing #hide
 # [`ConeBeam`](@ref) and [`ParallelBeam`](@ref) geometries the voxels of a run do not each start from
 # scratch: where a voxel lands on the detector follows from where its neighbor lands by adding a step
 # that is the same for the whole run in that view (see [Voxel-Driven Method](@ref)); for an
-# [`ArcConeBeam`](@ref) every voxel of the run is projected on its own. The result is the same up to rounding.
+# [`ArcConeBeam`](@ref) every voxel of the run is projected on its own. The result is the same up to
+# rounding.
 #
 # Without `launch`, the voxel-driven projector takes runs of 8 voxels on the CPU and runs of 2 on
 # GPUs, in workgroups of the size KernelAbstractions.jl chooses (a run is work per thread, not a

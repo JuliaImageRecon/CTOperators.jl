@@ -21,7 +21,8 @@ parallelproj computes on CuPy arrays directly (otherwise its timings would inclu
 a `LaunchConfig` for a device, `julia --project=benchmark/envs/ctoperators [-t N] benchmark/tune_launch.jl
 <cpu|cuda|rocm> [device] [problem] [projector]` times workgroup sizes and layouts (tiles of detector
 cells, runs of voxels) of one projector (`Siddon`, `Joseph`, `DistanceDriven`, `VoxelDriven`) on
-one problem.
+one problem. The layout has no effect on a back projection by voxels, the default of Siddon and Joseph for
+most cone beams on GPUs.
 
 Options: `--libs` (comma separated), `--threads` (comma separated, default all cores), `--device`
 (the GPU of GPU libraries, counted from 1, default 1; e.g. a free one on a shared machine), `--budget`
@@ -87,17 +88,18 @@ volume, parallel beam with a 128² detector and 180 views. Phantom error: relati
 projected voxelized phantom against its analytic line integrals.
 
 CTOperators' Joseph gives the same phantom error as parallelproj's (the same method). It runs at the
-same speed for cone128 and 1.2 to 1.4× faster for parallel128. On the CPU, Siddon is 1.4 to 1.7×
+same speed for cone128 and 1.1 to 1.4× faster for parallel128. On the CPU, Siddon is 1.4 to 1.7×
 faster than Joseph forward and 2.0 to 2.5× back.
 
 ### GPU
 
-AMD Radeon RX 7900 XT (ROCm 7.2, AMDGPU.jl 2.10; RadonKA with AMDGPU 2.8), Float32, standard suite,
-minimum time, 2026-11-01. CTOperators with the default launch configuration of GPUs (workgroups of
-64, tiles of 8 × 8 detector cells, see `LaunchConfig`); the column "forward, before" is the earlier
-run at 4d3b472 with the backend's workgroups and data order, as are RadonKA's rows. The CPU columns
-(24 threads) were measured with the earlier run; the CPU code path is unchanged. The phantom
-errors on the GPU equal those on the CPU.
+AMD Radeon RX 7900 XT (ROCm 7.2, AMDGPU.jl 2.10; RadonKA with AMDGPU 2.8), Float32, standard suite, minimum
+time, 2026-11-01. CTOperators with `LaunchConfig(; layout=(8, 8), backprojection=:rays)`, workgroups of 64.
+The defaults are faster for most of these problems, see [Tiles over the views](#tiles-over-the-views-gpu) and
+[Back projection by voxels](#back-projection-by-voxels-gpu). The column "forward, before" is the earlier run
+at 4d3b472 with the backend's workgroups and data order, as are RadonKA's rows. The CPU columns (24 threads)
+were measured with the earlier run; the CPU code path is unchanged. The phantom errors on the GPU equal those
+on the CPU.
 
 | problem | library | forward, GPU | forward, before | back, GPU | forward, CPU | back, CPU | speedup forward / back |
 |---|---|---|---|---|---|---|---|
@@ -124,7 +126,7 @@ Observations:
   for maximal occupancy) make the forward projection 1.2–1.9× faster even in data order; tiles of
   8 × 8 detector cells per workgroup instead of consecutive cells of a row give Joseph another
   1.4–1.8×, Siddon little. Together at 256³: Joseph about 2×, Siddon 1.2–1.6× faster, at 128³ up
-  to 1.25×. The back projection gains nothing (1–6 % slower, close to the noise); it runs with the same configuration to keep one code path. On the CPU tiles
+  to 1.25×. The back projection by rays gains nothing (1–6 % slower, close to the noise). On the CPU tiles
   change the forward projection by less than 4 % (8², 16², 32², 24 threads), so the CPU keeps data
   order and the backend's workgroups. A count of the cache lines per load instruction of a
   wavefront (32 lanes) gives about 17 in both orders. The cause of the gain was not measured.
@@ -132,16 +134,16 @@ Observations:
   precomputed ray list (540 MB) gives the same times.
 - From 128³ to 256³ the work grows 16× (8× the rays, each twice as long), our GPU times 17–21×
   forward (26–32× before) and 17–22× back.
-- RadonKA, slice by slice, is faster than our parallel-beam forward projection at 256³ (91 ms
-  against 102 ms), slower at 128³ (20 ms against 4.9 ms).
-- Joseph's back projection takes 4–5× its forward projection, Siddon's about 2.3×.
+- RadonKA, slice by slice, is faster than our parallel-beam forward projection with tiles of one view at 256³
+  (91 ms against 102 ms; 32 ms with the default tiles), slower at 128³ (20 ms against 4.9 ms).
+- By rays with these tiles, Joseph's back projection takes 4–5× its forward projection, Siddon's about 2.3×.
 
 ### Tiles over the views (GPU)
 
-AMD Radeon RX 7900 XT, Float32, minimum of up to 6 runs, 2026-12-27, branch `nh/perf` (the GPU was
-also the desktop GPU in use: approximate). `layout=(8, 8)`, tiles of one view, against the default for
-the geometry (see `LaunchConfig`). The forward projections are identical, the back projections agree
-to 1e-6.
+AMD Radeon RX 7900 XT, Float32, minimum of up to 6 runs, 2026-12-27, branch `nh/perf` (the GPU was also the
+desktop GPU in use: approximate). `layout=(8, 8)`, tiles of one view, against the default for the geometry
+(see `LaunchConfig`); all back projections by rays (`backprojection=:rays`). The forward projections are
+identical, the back projections agree to 1e-6.
 
 | problem | default | Siddon, `(8, 8)` forward / back | Siddon, default | Joseph, `(8, 8)` forward / back | Joseph, default |
 |---|---|---|---|---|---|
@@ -168,11 +170,11 @@ parallel rays inclined by 30°; axis along `x`: cone128 rotated about the `x` ax
 
 ### Back projection by voxels (GPU)
 
-AMD Radeon RX 7900 XT, Float32, minimum of up to 8 runs, 2026-12-27, branch `nh/perf` (the GPU was also
-the desktop GPU in use: approximate). `SiddonProjector` and `JosephProjector`, back projection with one thread per ray
-(`LaunchConfig(; backprojection=:rays)`) and with one thread per 16 voxels (`:voxels`, the default on
-GPUs), 16 views per batch. Both agree to 1e-5. Joseph with batches of 8 views, half the
-buffer, takes at most 3 % longer for the 256³ volumes and up to 30 % longer for the smaller problems.
+AMD Radeon RX 7900 XT, Float32, minimum of up to 8 runs, 2026-12-27, branch `nh/perf` (the GPU was also the
+desktop GPU in use: approximate). `SiddonProjector` and `JosephProjector`, back projection with one thread per
+ray (`LaunchConfig(; backprojection=:rays)`) and with one thread per 16 voxels (`:voxels`, the default on GPUs
+for the 3D problems of the table), 16 views per batch. Both agree to 1e-5. Joseph with batches of 8 views,
+half the buffer, takes at most 3 % longer for the 256³ volumes and up to 30 % longer for the smaller problems.
 
 | problem | Siddon `:rays` | Siddon `:voxels` | Joseph `:rays` | Joseph `:voxels` |
 |---|---|---|---|---|
@@ -181,13 +183,14 @@ buffer, takes at most 3 % longer for the 256³ volumes and up to 30 % longer for
 | cone256, 36 of the 360 views | 20.2 ms | 7.3 ms | 45.4 ms | 5.3 ms |
 | cone, 256³ volume, detector 1024² with cells of a quarter of the size, 48 views | 490 ms | 68.1 ms | 1074 ms | 63.9 ms |
 | helix, curved detector (256³ volume, 256 × 128 detector, 360 views, 3 turns) | 77.4 ms | 36.8 ms | 181 ms | 29.1 ms |
-| 2D fan beam, 512², 360 views | | | 4.7 ms | 3.0 ms |
+| 2D fan beam, 512², 360 views | not measured | not measured | 4.7 ms | 3.0 ms |
 | 2D fan beam, 1024², 720 views | 20.0 ms | 28.3 ms | 28.1 ms | 22.8 ms |
 
-With a curved detector, Joseph's method takes 4.7 and 4.3 ms for the 512² fan beam and 28.1 and 36.3 ms for
-that of 1024². Images of one layer therefore take `:rays` by default. On the CPU (6 threads) Joseph's `:voxels` is faster for a cone beam (64³ volume, 90 views: 27 ms against 61 ms),
-about equal for a helix (27 against 23 ms) and slower for a 2D fan beam (76 against 22 ms), so the
-default there is `:rays`.
+The fan beams of the table have a flat detector. With a curved one, Joseph's method takes 4.7 ms by rays and
+4.3 ms by voxels for 512², and 28.1 ms by rays and 36.3 ms by voxels for 1024². Since neither way is faster in
+all cases, images of one layer take `:rays` by default. On the CPU (6 threads) Joseph's `:voxels` is faster
+for a cone beam (64³ volume, 90 views: 27 ms against 61 ms), about equal for a helix (27 against 23 ms) and
+slower for a 2D fan beam (76 against 22 ms), so the default there is `:rays`, too.
 
 Several rays per cell, `sampled(op; detector=DetectorSampling(RegularPoints(2)))` with 2 × 2 rays, 256³
 volume, 256² detector, 72 views at 1° (2026-12-27, minimum of 4 runs), back projection:
@@ -212,10 +215,10 @@ box of 64³ voxels in the center; ray mask: 20 % of the rays masked at random.
 | box 64³ | none | 2.6 / 6.7 ms | 3.1 / 18.0 ms |
 | box 64³ | 20 % masked | 2.2 / 5.5 ms | 2.9 / 15.0 ms |
 
-Rays are clipped to the bounding box of the image mask: a small region of interest makes the
-projections 30 to 43× faster; the circle fills its box and gains nothing.
-Masked rays are not traced: the back projection gets faster by about the masked fraction.
-
+Rays are clipped to the bounding box of the image mask: a small region of interest makes the projections 30 to
+43× faster; the circle fills its box and gains nothing. Masked rays are not traced: the back projection by
+rays, measured here, gets faster by about the masked fraction. A back projection by voxels reads zeros for
+them and saves no time.
 
 ### Several rays per cell (GPU)
 

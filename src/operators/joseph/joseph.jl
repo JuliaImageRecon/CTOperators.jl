@@ -14,10 +14,11 @@ the layer. Compared with [`SiddonProjector`](@ref):
 * the projection is exact for images that are linear functions of the position rather than for
   voxel images.
 
-Works with every [`AbstractProjectionGeometry`](@ref). The back projection is the exact adjoint. On GPUs,
-for cone beams whose detector columns run along `z`, it runs one thread per 16 voxels instead of one per ray,
-which is faster (see [Back Projection by Voxels](@ref)). It then holds a buffer for the data of a few views
-(`viewbatch` of [`LaunchConfig`](@ref)), so it must not be applied by several tasks at once.
+Works with every [`AbstractProjectionGeometry`](@ref). The back projection is the exact adjoint. On GPUs, for
+most cone beams whose detector columns run along `z` and images of several layers, it runs one thread per 16
+voxels instead of one per ray, which is faster (see [Back Projection by Voxels](@ref)). It then holds a buffer
+for the data of a few views (`viewbatch` of [`LaunchConfig`](@ref)), so it must not be applied by several
+tasks at once.
 
 Outside the volume the image is zero; across the ray it fades to zero up to half a voxel beyond
 the faces of the volume. If a segment starts or ends inside the volume, only the part of the end

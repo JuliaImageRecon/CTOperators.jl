@@ -2,12 +2,12 @@
     SiddonProjector(image::GridGeometry, geometry; imagemask=nothing, eltype=Float32, storage=Array,
                     launch=nothing, raymask=nothing)
 
-Projector with Siddon's method: the weight of a voxel for a ray is the exact length of the ray
-inside the voxel (Siddon 1985), computed incrementally as in Jacobs et al. 1998. Works with every
-[`AbstractProjectionGeometry`](@ref). The back projection is the exact adjoint. On GPUs, for cone beams
-whose detector columns run along `z`, it runs one thread per 16 voxels instead of one per ray, which is
-faster (see [Back Projection by Voxels](@ref)). It then holds a buffer for the data of a few views
-(`viewbatch` of [`LaunchConfig`](@ref)), so it must not be applied by several tasks at once.
+Projector with Siddon's method: the weight of a voxel for a ray is the exact length of the ray inside the
+voxel (Siddon 1985), computed incrementally as in Jacobs et al. 1998. Works with every
+[`AbstractProjectionGeometry`](@ref). The back projection is the exact adjoint. On GPUs, for most cone beams
+whose detector columns run along `z` and images of several layers, it runs one thread per 16 voxels instead of
+one per ray, which is faster (see [Back Projection by Voxels](@ref)). It then holds a buffer for the data of a
+few views (`viewbatch` of [`LaunchConfig`](@ref)), so it must not be applied by several tasks at once.
 
 Keywords:
 

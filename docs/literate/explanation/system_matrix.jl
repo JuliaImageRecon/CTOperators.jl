@@ -29,20 +29,21 @@ bonito_page("system_matrix") #hide
 #
 # The matrix is not stored. With a 256³ volume and 10⁷ data elements, each touching a few hundred
 # voxels, it has billions of nonzero entries, tens of gigabytes. The projectors compute the weights
-# of a data element whenever they need them: one thread per data element computes its row, uses it
-# and discards it, in every application of the operator.
+# of a data element whenever they need them: usually one thread per data element computes its row,
+# uses it and discards it, in every application of the operator.
 #
 # ## Back projection and adjoint
 #
 # The **back projection** applies the transpose, ``x = A^T y``: every data element adds its value,
-# times its weights, to the voxels of its row. The projectors compute the same rows for it as for the
-# forward projection, so the back projection is the **exact adjoint** of the forward projection: for
-# all images ``x`` and data ``y``, ``\langle A x, y \rangle = \langle x, A^T y \rangle``, up to
-# rounding. Threads of different data elements add into the same voxels, so the additions are
+# times its weights, to the voxels of its row. The projectors compute the same rows for it as for
+# the forward projection, so the back projection is the **exact adjoint** of the forward projection:
+# for all images ``x`` and data ``y``, ``\langle A x, y \rangle = \langle x, A^T y \rangle``, up to
+# rounding. Where threads of different data elements add into the same voxels, the additions are
 # atomic; on a GPU they run in no fixed order, and the last digits of a back projection can differ
-# from call to call. The voxel-driven projector, which computes columns, has it the other way
-# round: its back projection writes each voxel once, and its forward projection adds into the data
-# with atomic additions.
+# from call to call. On GPUs, Siddon's and Joseph's methods avoid this for many cone-beam scans with
+# threads that compute parts of columns, see [Back Projection by Voxels](@ref). The voxel-driven
+# projector, which computes columns, has it the other way round: its back projection writes each
+# voxel once, and its forward projection adds into the data with atomic additions.
 #
 # Two sums of the matrix appear in reconstruction methods:
 #

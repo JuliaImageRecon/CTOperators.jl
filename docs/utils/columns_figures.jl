@@ -16,7 +16,8 @@ function threads_figure(; n=8, nu=11, angle=0.3)
   fig = Figure(size=(760, 400), fontsize=14, figure_padding=8)
   rays = (6, 7)                                                    # two threads of the left panel
   voxels = ((4, 5), (5, 5))                                        # two threads of the right panel
-  for (col, title) in enumerate(("One thread per ray", "One thread per 16 voxels along z"))
+  titles = ("By rays: one thread per ray", "By voxels: one thread per voxel and those above it")
+  for (col, title) in enumerate(titles)
     ax = Axis(fig[1, col]; title, aspect=DataAspect(), limits=(-9, 13, -11, 14))
     hidedecorations!(ax)
     hidespines!(ax)
@@ -38,8 +39,9 @@ function threads_figure(; n=8, nu=11, angle=0.3)
       color = first ? FIRST : second ? SECOND : "#cbcac4"
       lines!(ax, line; color, linewidth=first || second ? 2 : 0.7)
       first && second && lines!(ax, line; color=SECOND, linewidth=2, linestyle=:dash)
-      half = 0.43 .* Point2f(g.u[1, 1], g.u[2, 1])
+      half = Point2f(0.43 * g.u[1, 1], 0.43 * g.u[2, 1])
       lines!(ax, [line[2] - half, line[2] + half]; color=first || second ? color : "#8a8983", linewidth=5)
+      first && second && lines!(ax, [line[2], line[2] + half]; color=SECOND, linewidth=5)   # read by both
     end
     s = ray(g, 1)[1]
     scatter!(ax, Point2f(s[1], s[2]); color=BOTH, markersize=11)

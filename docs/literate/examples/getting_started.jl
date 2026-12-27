@@ -99,10 +99,10 @@ motion_app(geometry, params, y, n) #hide
 # ## Reconstruction
 #
 # CGNR solves the least-squares problem `min ‖A x − y‖²` with the projector `op` as `A`, using only
-# forward and back projections. It also needs the normal operator `adjoint(op) * op`, which
-# `normalOperator` of
+# forward and back projections. It applies them together, as the normal operator `adjoint(op) * op`,
+# which `normalOperator` of
 # [LinearOperatorCollection.jl](https://github.com/JuliaImageRecon/LinearOperatorCollection.jl)
-# provides: it applies the two one after the other and reuses one array for the projection data in
+# provides: it runs the two one after the other and reuses one array for the projection data in
 # between. The solvers work on vectors, hence `vec(y)` and the `reshape` of the result.
 
 solver = createLinearSolver(CGNR, op; AHA=normalOperator(op), iterations=40);

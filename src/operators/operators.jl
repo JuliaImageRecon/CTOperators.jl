@@ -151,10 +151,10 @@ end
 """
     subset_blocks(op::AbstractProjector, nsubsets; mode=:interleaved) -> (ops, rows)
 
-The projectors of `nsubsets` subsets of the views of `op` (detector geometries) and, for each, the
-indices of its data in `vec(op * x)`: the blocks of rows of ordered-subset methods. With
-LinearOperatorCollection.jl, `RowBlockOp(subset_blocks(op, 10)...)` stacks them into one operator,
-e.g. for the keyword `blocks` of the OS-SART solver of RegularizedLeastSquares.jl:
+The projectors of `nsubsets` subsets of the views of `op` (detector geometries, also with several rays per
+cell) and, for each, the indices of its data in `vec(op * x)`: the blocks of rows of ordered-subset methods.
+With LinearOperatorCollection.jl, `RowBlockOp(subset_blocks(op, 10)...)` stacks them into one operator, e.g.
+for the keyword `blocks` of the OS-SART solver of RegularizedLeastSquares.jl:
 `createLinearSolver(OSSART, op; blocks=RowBlockOp(subset_blocks(op, 10)...))`.
 
 `mode=:interleaved` takes every `nsubsets`-th view, so that consecutive subsets see the object from
