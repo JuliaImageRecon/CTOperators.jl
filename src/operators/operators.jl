@@ -162,6 +162,7 @@ device_geometry(geometry, ::Type{T}, storage) where {T} = adapt(storage isa Unio
 
 include("masks.jl")
 include("launch.jl")
+include("columns.jl")
 include("siddon/siddon.jl")
 include("joseph/joseph.jl")
 include("distancedriven/distancedriven.jl")

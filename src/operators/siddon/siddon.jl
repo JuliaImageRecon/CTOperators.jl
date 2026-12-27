@@ -65,6 +65,7 @@ SiddonProjector(image::GridGeometry, geometry; kwargs...) =
 function siddon_projector(image::GridGeometry, geometry::AbstractProjectionGeometry{T}, launch, imagemask,
                           raymask) where {T}
   check_ray_layout(launch, "SiddonProjector")
+  check_backprojection(launch, "SiddonProjector", :rays)
   g = one_layer(image) ? in_plane(geometry) : geometry
   backend = KA.get_backend(storage_array(g))
   grid = VoxelGrid{T}(image, imagemask)

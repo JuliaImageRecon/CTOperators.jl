@@ -80,6 +80,7 @@ DistanceDrivenProjector(image::GridGeometry, geometry; kwargs...) =
 function distance_driven_projector(image::GridGeometry, geometry::AbstractDetectorGeometry{T}, launch, imagemask,
                                    raymask) where {T}
   check_ray_layout(launch, "DistanceDrivenProjector")
+  check_backprojection(launch, "DistanceDrivenProjector", :rays)
   backend = KA.get_backend(storage_array(geometry))
   grid = VoxelGrid{T}(image, imagemask)
   DistanceDrivenProjector(image, grid, geometry, backend, launch, ProjectorMasks(image, geometry, imagemask, raymask),

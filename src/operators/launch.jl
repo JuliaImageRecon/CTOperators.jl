@@ -7,7 +7,7 @@
 # methods per projector are next to the projectors (operators.jl, voxeldriven/kernels.jl).
 
 """
-    LaunchConfig(; workgroupsize=nothing, layout=nothing)
+    LaunchConfig(; workgroupsize=nothing, layout=nothing, backprojection=:auto, viewbatch=16)
 
 How a projector launches its kernels (forward and back projection), for tuning on a particular
 device. Pass it to a projector with the keyword `launch`.
@@ -29,6 +29,17 @@ device. Pass it to a projector with the keyword `launch`.
   the device). `nothing` derives it: for tiles `tu * tv * tk`, one tile per workgroup, if the device
   allows workgroups that large; otherwise the choice of KernelAbstractions.jl. A number is used as
   given; one the device or the kernel does not allow gives an error when the projector runs.
+* `backprojection`: how [`JosephProjector`](@ref) back projects. `:rays` runs one thread per ray, which
+  adds to the voxels with atomic operations, for every geometry. `:voxels` runs one thread per 16
+  voxels along `z`, which collects the rays that pass them, without atomic operations; it needs a cone
+  beam whose detector columns run along `z` and gives an `ArgumentError` for other geometries. `:auto`
+  takes `:voxels` on GPUs for the geometries that allow it, else `:rays`. The results are the same up
+  to rounding. The other projectors have only one way and accept `:auto` and their own (`:voxels` for
+  [`VoxelDrivenProjector`](@ref), `:rays` for the rest). See [Back Projection by Voxels](@ref).
+* `viewbatch`: the number of views that the back projection by voxels takes at a time. It holds a buffer of
+  this many views of projection data.
+
+`layout` does not apply to the back projection by voxels, `workgroupsize` does.
 
 The defaults (`launch=nothing` or `LaunchConfig()`) of the device the projector is on, also after
 `adapt` to another device:
@@ -55,23 +66,37 @@ op = JosephProjector(image, geometry; storage=CuArray, launch)
 struct LaunchConfig{L<:Union{Nothing,Tuple{Vararg{Int}}}}
   workgroupsize::Union{Nothing,Int}
   layout::L
-  function LaunchConfig(workgroupsize::Union{Nothing,Integer}, layout::Union{Nothing,Tuple{Vararg{Integer}}})
+  backprojection::Symbol
+  viewbatch::Int
+  function LaunchConfig(workgroupsize::Union{Nothing,Integer}, layout::Union{Nothing,Tuple{Vararg{Integer}}},
+                        backprojection::Symbol=:auto, viewbatch::Integer=16)
     isnothing(workgroupsize) || workgroupsize > 0 ||
       throw(ArgumentError("workgroupsize must be positive, got $workgroupsize"))
     isnothing(layout) || all(>(0), layout) ||
       throw(ArgumentError("the entries of layout must be positive, got $layout"))
+    backprojection in (:auto, :rays, :voxels) ||
+      throw(ArgumentError("backprojection must be :auto, :rays or :voxels, got :$backprojection"))
+    viewbatch > 0 || throw(ArgumentError("viewbatch must be positive, got $viewbatch"))
     l = isnothing(layout) ? nothing : Int.(layout)
-    new{typeof(l)}(isnothing(workgroupsize) ? nothing : Int(workgroupsize), l)
+    new{typeof(l)}(isnothing(workgroupsize) ? nothing : Int(workgroupsize), l, backprojection, Int(viewbatch))
   end
 end
 
-LaunchConfig(; workgroupsize=nothing, layout=nothing) = LaunchConfig(workgroupsize, layout)
+LaunchConfig(; workgroupsize=nothing, layout=nothing, backprojection=:auto, viewbatch=16) =
+  LaunchConfig(workgroupsize, layout, backprojection, viewbatch)
 
 # The layouts a projector accepts: `lengths` the accepted lengths of the layout, `meaning` what the
 # layout means for it (for the message).
 function check_layout(launch, name, lengths, meaning)
   isnothing(launch) || isnothing(launch.layout) || length(launch.layout) in lengths ||
     throw(ArgumentError("$name: the layout of LaunchConfig must be $meaning, got $(launch.layout)"))
+  launch
+end
+
+# For projectors with one way to back project, `only` (:rays or :voxels)
+function check_backprojection(launch, name, only)
+  isnothing(launch) || launch.backprojection in (:auto, only) ||
+    throw(ArgumentError("$name: backprojection of LaunchConfig must be :auto or :$only, got :$(launch.backprojection)"))
   launch
 end
 

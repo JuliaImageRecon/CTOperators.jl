@@ -10,7 +10,9 @@
 # How large the workgroups are, and how the work is laid out over the threads, changes the speed;
 # the results stay the same up to rounding (see [Effect](@ref launch-effect)). These choices are not
 # part of [Siddon's Method](@ref) or [Joseph's Method](@ref). This page describes what CTOperators.jl
-# does by default and how to change it with a [`LaunchConfig`](@ref).
+# does by default and how to change it with a [`LaunchConfig`](@ref). It is about threads that take rays;
+# on GPUs, [`JosephProjector`](@ref) can also back project with threads that take voxels, see [Back
+# Projection by Voxels](@ref).
 
 using CTOperators
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "launch_figures.jl")) #hide
