@@ -82,3 +82,41 @@ end
   cs = colsums(SiddonProjector(image, g; eltype=Float64))[inner, inner]
   @test spread(cj) < 0.06 && spread(cj) < spread(cs) / 3
 end
+
+# The loop without checks in the inner layers against the definition: one sample per layer
+@testitem "Joseph: checked and unchecked layers" tags = [:joseph] setup = [RayTraversal] begin
+  using CTOperators: joseph_segment, to_index, principal_axis
+  value(x, v...) = checkbounds(Bool, x, v...) ? x[v...] : 0.0
+  function samples(x, grid, a, b, rt)
+    p, d = to_index(grid, a), (b - a) ./ grid.deltas
+    k = principal_axis(d)
+    total = 0.0
+    for i in 1:size(x, k)
+      s, t = minmax((i - 0.5 - p[k]) / d[k], (i + 0.5 - p[k]) / d[k])
+      if rt isa RaySegment
+        s, t = max(s, 0.0), min(t, 1.0)
+      end
+      s < t || continue
+      q = setindex(p + (s + t) / 2 * d, i, k)
+      v = floor.(Int, q)
+      f = q - v
+      for o in Iterators.product(0:1, 0:1, 0:1)
+        total += (t - s) * prod(ifelse.(o .== 1, f, 1 .- f)) * value(x, (v .+ o)...)
+      end
+    end
+    total * norm(b - a)
+  end
+  for dims in ((9, 7, 8), (40, 3, 2), (6, 8, 1), (1, 1, 1), (2, 2, 2))
+    center = (-0.375, -0.125, 0.25)
+    image = GridGeometry(dims; center)
+    x = rand(MersenneTwister(1), dims...)
+    checked = Gather(CheckedImage(vec(x)))
+    grid = VoxelGrid{Float64}(image)
+    @test all(rays_of_all_kinds(MersenneTwister(2), image, center, 2000)) do (a, b, rt)
+      isapprox(joseph_segment(checked, grid, a, b, rt), samples(x, grid, a, b, rt); atol=1e-9)
+    end
+    grid32 = VoxelGrid{Float32}(image)
+    @test all(isfinite(joseph_segment(checked, grid32, Float32.(a), Float32.(b), rt)) for
+              (a, b, rt) in rays_of_all_kinds(MersenneTwister(3), image, center, 20000))
+  end
+end

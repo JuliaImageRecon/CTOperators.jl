@@ -32,6 +32,9 @@ bonito_page("siddon") #hide
 # crosses next, and step that axis's voxel index by one. Every step costs a few additions and
 # comparisons, and a ray through a volume of n³ voxels takes at most about 3n steps.
 #
+# The lengths define the method, not the way to compute them (see [System Matrix](@ref)). On GPUs, the forward
+# projection finds the same lengths in another way, see [Implementation](@ref siddon-implementation).
+#
 # In the figure a ray crosses a 2D image. Orange circles mark where the ray crosses the lines `x =
 # const` between pixels, red diamonds the lines `y = const`; the pixels are colored by the length of
 # the ray inside them. The slider rotates and shifts the ray.
@@ -53,8 +56,8 @@ round.(weights; digits=2)
 #   made of whole voxels equals its analytic line integrals (the test suite checks this against
 #   [ImagePhantoms.jl](https://github.com/JuliaImageRecon/ImagePhantoms.jl)). For smooth objects the
 #   error is that of representing the object by voxels.
-# - **Exact adjoint.** The back projection uses the same weights, so it is exactly the transpose of
-#   the forward projection, as iterative solvers require.
+# - **Exact adjoint.** The back projection uses the same weights, so it is the transpose of the forward
+#   projection up to rounding, as iterative solvers require.
 # - **Any geometry.** The method only needs the start and end point of each ray: ray lists, cone and
 #   parallel beam and any trajectory work the same way.
 #
@@ -76,7 +79,7 @@ nothing #hide
 # detector sampling, or several rays per cell, see [Use Several Rays per Cell](@ref)), as do projectors that integrate
 # over the detector cells, such as distance-driven ones (De Man & Basu 2004; Miao 2013).
 #
-# ## Implementation
+# ## [Implementation](@id siddon-implementation)
 #
 # - The ray is traced in voxel coordinates (see [Coordinates and Conventions](@ref)), so voxels
 #   of any size, also anisotropic or with flipped axes, need no special cases.
@@ -85,6 +88,13 @@ nothing #hide
 #   visits with an atomic addition, because rays of different threads meet in the same voxels. On
 #   GPUs, for many cone-beam scans, it runs one thread per 16 voxels above each other (along `z`)
 #   instead, without atomic additions; see [Back Projection by Voxels](@ref).
+# - Threads that run together on a GPU are fast if they do the same steps. From crossing to crossing, every
+#   ray takes its own way. The forward projection on GPUs therefore goes through the image in layers along
+#   the principal axis of the ray, as in [Joseph's Method](@ref), and computes the lengths in each layer. As
+#   long as the ray stays in the same slice (for rays along `z`: at the same index along `y`), it meets at most two voxels per layer, and all rays do the
+#   same steps. Only where the ray changes the slice, and at its ends, a general step handles up to three voxels.
+#   [RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl) follows the rays in this way, too. The weights are
+#   those of Siddon's method, up to rounding.
 # - A ray that lies exactly in a plane between two voxels is ambiguous: its line integral could be
 #   taken from either side. Siddon's method takes the side that the rounding gives, which may differ
 #   between Float32 and Float64 or between devices.

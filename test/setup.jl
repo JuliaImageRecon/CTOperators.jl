@@ -52,3 +52,39 @@ end
   atomic_forward(P) = P <: VoxelDrivenProjector
   same_projection(P, a, b; rtol=sqrt(eps(eltype(a)))) = atomic_forward(P) ? isapprox(a, b; rtol) : a == b
 end
+
+# An image that throws an error for an index outside, also in code with @inbounds, and rays of many kinds
+# through an image: random ones, along axes and diagonals, through corners of voxels, in planes between
+# voxels, almost parallel to the boundaries and along them.
+@testsnippet RayTraversal begin
+  using LinearAlgebra, Random, StaticArrays
+  using CTOperators: VoxelGrid, Gather, RayLine, RaySegment
+
+  struct CheckedImage{T} <: AbstractVector{T}
+    values::Vector{T}
+  end
+  Base.size(image::CheckedImage) = size(image.values)
+  Base.getindex(image::CheckedImage, i::Int) =
+    1 <= i <= length(image.values) ? image.values[i] : error("index $i outside of the image")
+
+  function rays_of_all_kinds(rng, image, center, n)
+    dims, c = SVector(size(image)), SVector(center)
+    one_of(xs) = rand(rng, xs)
+    map(1:n) do r
+      kind = mod(r, 5)
+      d = kind == 0 ? randn(rng, SVector{3,Float64}) :
+          kind == 1 ? SVector{3,Float64}(one_of((-1, 1)), one_of(-1:1), one_of(-1:1)) :
+          kind == 2 ? SVector(randn(rng), randn(rng), 0.0) :
+          kind == 3 ? SVector(1.0, 1e-6randn(rng), 1e-4randn(rng)) :
+          SVector(ntuple(k -> k == argmax(dims) ? 1.0 : one_of(0:1) * randn(rng) * 10.0^one_of(-9:-1), 3))
+      m = kind == 4 ? SVector(ntuple(k -> k == argmax(dims) ? 0.0 : one_of((-1, 1)) * (dims[k] - 1) / 2, 3)) :
+          (rand(rng, SVector{3,Float64}) .- 0.5) .* 1.2 .* dims
+      if one_of(1:3) == 1
+        m = round.(2m) / 2
+      end
+      d = normalize(d)
+      s = one_of((0.3, 3.0, 2.0 * maximum(dims)))
+      c + m - s * d, c + m + s * d, one_of((RayLine(), RaySegment()))
+    end
+  end
+end

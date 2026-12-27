@@ -134,7 +134,7 @@ Observations:
 
 ### RadonKA on the same rays
 
-[RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl) 0.7.1 and CTOperators at f00b3eb with the default launch
+[RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl) 0.7.1 and CTOperators (branch `nh/perf`) with the default launch
 configuration, both with KernelAbstractions 0.10, Float32, minimum time, 2026-12-27. Siddon and RadonKA compute
 the same operator and have the same phantom errors. Forward / back.
 
@@ -142,25 +142,47 @@ AMD Radeon RX 7900 XT, AMDGPU.jl 2.13 (also the desktop GPU in use: approximate)
 
 | problem | Siddon | Joseph | RadonKA |
 |---|---|---|---|
-| cone128 | 2.4 / 5.0 ms | 2.4 / 3.8 ms | 1.5 / 3.9 ms |
-| cone256 | 51 / 68 ms | 62 / 49 ms | 22 / 50 ms |
-| helix256 | 51 / 45 ms | 51 / 35 ms | – |
-| parallel128 | 1.8 / 9.1 ms | 2.1 / 27 ms | 1.4 / 1.5 ms |
-| parallel256 | 29 / 165 ms | 34 / 462 ms | 7.4 / 7.5 ms |
+| cone128 | 1.5 / 4.9 ms | 1.7 / 3.8 ms | 1.5 / 4.0 ms |
+| cone256 | 31 / 70 ms | 47 / 50 ms | 23 / 51 ms |
+| helix256 | 29 / 47 ms | 42 / 37 ms | – |
+| parallel128 | 1.0 / 9.0 ms | 1.5 / 27 ms | 1.4 / 1.5 ms |
+| parallel256 | 16 / 166 ms | 24 / 474 ms | 7.8 / 7.9 ms |
 
 AMD Ryzen 9 9900X, 24 threads:
 
 | problem | Siddon | Joseph | RadonKA |
 |---|---|---|---|
-| cone128 | 68 / 154 ms | 146 / 342 ms | 71 / 58 ms |
-| parallel128 | 45 / 123 ms | 112 / 310 ms | 3.7 / 44 ms |
+| cone128 | 63 / 161 ms | 70 / 335 ms | 72 / 77 ms |
+| parallel128 | 42 / 126 ms | 68 / 317 ms | 4.1 / 45 ms |
 
-- Cone beams on the GPU: RadonKA's forward projection is 1.6 to 2.3× faster than Siddon's, its back projection
-  1.3 to 1.4×. Joseph's back projection takes about as long as RadonKA's.
-- Parallel beams: RadonKA is faster throughout, on the GPU 22× in the back projection of parallel256. Its rays
+- Cone beams on the GPU: RadonKA's forward projection takes as long as Siddon's for 128³ and is 1.4× faster for
+  256³, its back projection is 1.2 to 1.4× faster. Joseph's back projection takes about as long as RadonKA's.
+- Parallel beams: RadonKA is faster, except for the forward projection of parallel128 on the GPU, and 21× in
+  the back projection of parallel256 on the GPU. Its rays
   stay in one slice, and it handles the slices together; CTOperators traces every ray on its own.
-- Cone beam on the CPU: the forward projections take about the same time, RadonKA's back projection is 2.7×
+- Cone beam on the CPU: the forward projections take about the same time, RadonKA's back projection is 2.1×
   faster than Siddon's.
+
+### Forward projection by layers
+
+Siddon's forward projection on GPUs goes through the image layer by layer, instead of from plane to plane as on
+CPUs. Joseph's method checks the bounds of the image only near the ends of a ray. Both handle four layers per
+step of the loop. Forward projection before and after these changes, Float32, minimum of up to 8 runs,
+2026-12-27 (GPU: AMD Radeon RX 7900 XT, also the desktop GPU in use: approximate; CPU: 24 threads). The other
+tables below were measured before.
+
+| problem | Siddon, before | Siddon | Joseph, before | Joseph |
+|---|---|---|---|---|
+| cone256, GPU | 52 ms | 31 ms | 63 ms | 44 ms |
+| helix, curved detector, 540 views, GPU | 54 ms | 30 ms | 55 ms | 41 ms |
+| parallel beam, 256³, 180 views, GPU | 15.5 ms | 7.5 ms | 20.4 ms | 12.4 ms |
+| 2D fan beam, 1024², 720 views, GPU | 5.8 ms | 1.9 ms | 6.3 ms | 6.3 ms |
+| cone128, CPU | 62 ms | unchanged | 155 ms | 69 ms |
+| parallel128, CPU | 41 ms | unchanged | 117 ms | 68 ms |
+
+- By layers, Siddon's back projection by rays takes 15 to 55 % longer on the GPU, so it still goes from plane to
+  plane. Joseph's back projection by rays takes the same time as before.
+- In images of one layer, Joseph's method has no part without checks and gains nothing.
 
 ### Tiles over the views (GPU)
 

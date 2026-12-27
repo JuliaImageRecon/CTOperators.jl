@@ -3,8 +3,10 @@
                     launch=nothing, raymask=nothing)
 
 Projector with Siddon's method: the weight of a voxel for a ray is the exact length of the ray inside the
-voxel (Siddon 1985), computed incrementally as in Jacobs et al. 1998. Works with every
-[`AbstractProjectionGeometry`](@ref). The back projection is the exact adjoint. On GPUs, for most cone beams
+voxel (Siddon 1985). On CPUs and in back projections by rays, the lengths are computed incrementally as in
+Jacobs et al. 1998; the forward projection on GPUs goes through the image layer by layer, which is faster there
+(see [Siddon's Method](@ref)). Works with every [`AbstractProjectionGeometry`](@ref). The back projection is the
+adjoint, up to rounding. On GPUs, for most cone beams
 whose detector columns run along `z` and images of several layers, it runs one thread per 16 voxels instead of
 one per ray, which is faster (see [Back Projection by Voxels](@ref)). It then holds a buffer for the data of a
 few views (`viewbatch` of [`LaunchConfig`](@ref)), so it must not be applied by several tasks at once.
@@ -88,7 +90,8 @@ launch_tile(op::SiddonProjector) = op.tile
 handles_raymask(::SiddonProjector) = true
 KA.get_backend(op::SiddonProjector) = op.backend
 
-forward!(y, op::SiddonProjector, x) = launch_rays!(siddon_forward_kernel!, op, y, vec(x))
+forward!(y, op::SiddonProjector, x) =
+  launch_rays!(siddon_forward_kernel!, op, y, vec(x), forward_segment(op.backend))
 
 function backward!(x, op::SiddonProjector, y)
   fill!(x, zero(eltype(x)))
@@ -101,4 +104,5 @@ function backward!(x, op::SiddonProjector, y)
 end
 
 include("kernels.jl")
+include("layers.jl")
 include("columns.jl")

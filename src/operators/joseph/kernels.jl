@@ -107,50 +107,111 @@ end
   pa, pb, pc = pick(p, k), pick(p, kb), pick(p, kc)
   da, db, dc = pick(d, k), pick(d, kb), pick(d, kc)
 
-  # the layers the clipped ray crosses, in the direction of the ray
+  # the layers the clipped ray crosses, in the direction of the ray: t = 0, ..., n
   first = voxel_index(muladd(amin, da, pa), na)
-  last = voxel_index(muladd(amax, da, pa), na)
+  n = abs(voxel_index(muladd(amax, da, pa), na) - first)
   step = ifelse(da > 0, unit, -unit)
   invd = inv(da)
-  half = abs(invd) / 2        # half the parameter length of a slab
-  one_t = one(T)
-  acc = zero(T)
-  for t in zero(I):abs(last - first)
-    i = first + t * step
-    center = (i - pa) * invd    # the parameter of the center plane of layer i
-    lo = max(center - half, smin)
-    hi = min(center + half, smax)
-    if lo < hi
-      w = (hi - lo) * len
-      mid = (lo + hi) / 2
-      qb = muladd(mid, db, pb)
-      qc = muladd(mid, dc, pc)
-      jb = unsafe_trunc(I, floor(qb))
-      jc = unsafe_trunc(I, floor(qc))
-      fb = qb - jb
-      fc = qc - jc
-      lin = unit + (i - unit) * sa + (jb - unit) * sb + (jc - unit) * sc
-      wb0, wb1 = w * (one_t - fb), w * fb
-      if unit <= jb < nb && unit <= jc < nc
-        # all four neighbors inside the volume: no bounds checks (most samples)
-        acc = visit_bilinear(action, acc, lin, sb, sc, wb0, wb1, fc)
-      else
-        inb0, inb1 = unit <= jb <= nb, zero(I) <= jb <= nb - unit
-        inc0, inc1 = unit <= jc <= nc, zero(I) <= jc <= nc - unit
-        if inb0 && inc0
-          acc = visit(action, acc, lin, wb0 * (one_t - fc))
-        end
-        if inb1 && inc0
-          acc = visit(action, acc, lin + sb, wb1 * (one_t - fc))
-        end
-        if inb0 && inc1
-          acc = visit(action, acc, lin + sc, wb0 * fc)
-        end
-        if inb1 && inc1
-          acc = visit(action, acc, lin + sb + sc, wb1 * fc)
-        end
-      end
+  half = abs(invd) / 2                # half the parameter length of a slab
+  start = (first - pa) * invd         # the parameter of the center plane of layer t = 0
+  along_b, along_c = (pb, db, nb, sb), (pc, dc, nc, sc)
+  # The position in the center plane of layer t: qb0 + t * gb, qc0 + t * gc
+  qb0, gb = muladd(start, db, pb), db * abs(invd)
+  qc0, gc = muladd(start, dc, pc), dc * abs(invd)
+
+  # The layers t1, ..., t2 need no checks: the ray crosses the whole slab, and the four neighbors are inside the
+  # volume (see clip_steps). One layer less at both ends covers the rounding of the ends of the ray.
+  lo = max((smin - start) * abs(da), zero(T)) + one(T)
+  hi = min((smax - start) * abs(da), T(n)) - one(T)
+  lo, hi = clip_steps(qb0, gb, nb, lo, hi)
+  lo, hi = clip_steps(qc0, gc, nc, lo, hi)
+  t1, t2 = lo + 2 < hi ? (unsafe_trunc(I, lo) + I(2), unsafe_trunc(I, hi) - unit) : (n + unit, n)
+
+  acc, inner = zero(T), zero(T)
+  t = zero(I)
+  while t < t1
+    acc = visit_checked(action, acc, first + t * step, pa, invd, half, sa, along_b, along_c, len, smin, smax)
+    t += unit
+  end
+  offset = unit + (first + t * step - unit) * sa - sb - sc      # of the voxel (0, 0) of layer t
+  w = 2half * len                     # the length of the ray in a whole slab
+  scaled = scale_action(action, w)
+  while t + I(3) <= t2                # unrolled, faster on GPUs
+    Base.Cartesian.@nexprs 4 _ -> begin
+      inner = visit_inner(scaled, inner, offset, muladd(T(t), gb, qb0), muladd(T(t), gc, qc0), sb, sc)
+      offset += step * sa
+      t += unit
     end
+  end
+  while t <= t2
+    inner = visit_inner(scaled, inner, offset, muladd(T(t), gb, qb0), muladd(T(t), gc, qc0), sb, sc)
+    offset += step * sa
+    t += unit
+  end
+  acc = muladd(w, inner, acc)
+  while t <= n
+    acc = visit_checked(action, acc, first + t * step, pa, invd, half, sa, along_b, along_c, len, smin, smax)
+    t += unit
+  end
+  acc
+end
+
+# The part of [lo, hi] in which q + t * g has both neighbors in 1:n; lo > hi if there is none. The margin covers
+# the rounding of the positions: a ray almost parallel to the boundary stays close to it for many layers.
+@inline function clip_steps(q::T, g, n, lo, hi) where {T}
+  margin = 8 * eps(T) * T(n)
+  first, last = one(T) + margin, T(n) - margin
+  # nowhere: a single voxel has no two neighbors, or the ray stays outside
+  (first > last || (iszero(g) && !(first <= q <= last))) && return typemax(T), typemin(T)
+  iszero(g) && return lo, hi
+  a, b = minmax((first - q) / g, (last - q) / g)
+  max(lo, a), min(hi, b)
+end
+
+# the action with all weights multiplied by w: the forward projection multiplies its sum at the end
+@inline scale_action(g::Gather, w) = g
+@inline scale_action(s::Scatter, w) = Scatter(s.image, w * s.value)
+
+# a whole slab with all four neighbors inside the volume, for a length of 1 in the slab
+@inline function visit_inner(action, acc::T, offset::I, qb::T, qc::T, sb, sc) where {T,I}
+  jb, jc = floor(qb), floor(qc)
+  fb, fc = qb - jb, qc - jc
+  lin = offset + unsafe_trunc(I, jb) * sb + unsafe_trunc(I, jc) * sc
+  visit_bilinear(action, acc, lin, sb, sc, one(T) - fb, fb, fc)
+end
+
+# layer i in general: the ray may start or end in the slab, and neighbors may lie outside the volume
+@inline function visit_checked(action, acc::T, i::I, pa, invd, half, sa, along_b, along_c, len, smin, smax) where {T,I}
+  pb, db, nb, sb = along_b
+  pc, dc, nc, sc = along_c
+  unit, one_t = one(I), one(T)
+  center = (i - pa) * invd
+  lo = max(center - half, smin)
+  hi = min(center + half, smax)
+  lo < hi || return acc
+  w = (hi - lo) * len
+  mid = (lo + hi) / 2
+  qb = muladd(mid, db, pb)
+  qc = muladd(mid, dc, pc)
+  jb = unsafe_trunc(I, floor(qb))
+  jc = unsafe_trunc(I, floor(qc))
+  fb = qb - jb
+  fc = qc - jc
+  lin = unit + (i - unit) * sa + (jb - unit) * sb + (jc - unit) * sc
+  wb0, wb1 = w * (one_t - fb), w * fb
+  inb0, inb1 = unit <= jb <= nb, zero(I) <= jb <= nb - unit
+  inc0, inc1 = unit <= jc <= nc, zero(I) <= jc <= nc - unit
+  if inb0 && inc0
+    acc = visit(action, acc, lin, wb0 * (one_t - fc))
+  end
+  if inb1 && inc0
+    acc = visit(action, acc, lin + sb, wb1 * (one_t - fc))
+  end
+  if inb0 && inc1
+    acc = visit(action, acc, lin + sc, wb0 * fc)
+  end
+  if inb1 && inc1
+    acc = visit(action, acc, lin + sb + sc, wb1 * fc)
   end
   acc
 end

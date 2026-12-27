@@ -32,6 +32,19 @@ bonito_page("system_matrix") #hide
 # of a data element whenever they need them: usually one thread per data element computes its row,
 # uses it and discards it, in every application of the operator.
 #
+# ## Weights and algorithms
+#
+# The projectors are named after publications, and the name stands for the weights: a
+# [`SiddonProjector`](@ref) applies the matrix with the lengths of the rays in the voxels, a
+# [`JosephProjector`](@ref) the one with the weights of Joseph's interpolation. How the weights are
+# computed is a separate matter. The projectors do not always follow the steps of the publication, and
+# can use different algorithms on CPUs and GPUs, and for the forward and the back projection. For
+# example, Siddon's forward projection goes from one voxel boundary to the next on CPUs and through
+# layers of voxels on GPUs (see [Siddon's Method](@ref)), and on GPUs many back projections run over the
+# voxels instead of the rays (see [Back Projection by Voxels](@ref)).
+#
+# The algorithms of a projector compute the same matrix up to rounding.
+#
 # ## Back projection and adjoint
 #
 # The **back projection** applies the transpose, ``x = A^T y``: every data element adds its value,

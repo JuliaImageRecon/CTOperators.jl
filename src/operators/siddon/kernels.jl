@@ -1,8 +1,8 @@
-# Siddon's method in the incremental form of Jacobs et al. 1998, in continuous voxel coordinates
-# (`to_index`): every voxel is a unit cube, voxel v covers [v - 1/2, v + 1/2) per dimension, the
-# planes between voxels sit at w + 1/2 for integer w. The ray is p + alpha d with alpha in
-# [amin, amax] after clipping; a step in alpha is a length alpha * len in world units
-# (len = |b - a|).
+# Siddon's method in the incremental form of Jacobs et al. 1998; for the forward projection on GPUs see layers.jl.
+# The kernels compute in continuous voxel coordinates (`to_index`): every voxel is a unit cube, voxel v
+# covers [v - 1/2, v + 1/2) per dimension, the planes between voxels sit at w + 1/2 for integer w. The ray
+# is p + alpha d with alpha in [amin, amax] after clipping; a step in alpha is a length alpha * len in world
+# units (len = |b - a|).
 #
 # Per ray: the voxel of the entry point (clamped into the volume, the one float -> int conversion of
 # the ray) and, from it, the next plane on each axis; then repeatedly the nearest crossing: segment
@@ -20,10 +20,10 @@
 # No closures in this code: a closure capturing a variable that is reassigned (the loop state) is
 # boxed and the kernel no longer compiles for GPUs.
 
-@kernel inbounds = true function siddon_forward_kernel!(y, @Const(image), grid, geometry, order, raymask)
+@kernel inbounds = true function siddon_forward_kernel!(y, @Const(image), grid, geometry, order, raymask, segment)
   i = ray_index(order, @index(Global, Linear))
   if i > 0
-    y[i] = is_masked(raymask, i) ? zero(eltype(y)) : siddon_ray(Gather(image), grid, geometry, i)
+    y[i] = is_masked(raymask, i) ? zero(eltype(y)) : trace_element(segment, Gather(image), grid, geometry, i)
   end
 end
 
@@ -32,14 +32,16 @@ end
   if i > 0 && !is_masked(raymask, i)
     v = y[i]
     if !iszero(v)
-      siddon_ray(Scatter(image, v), grid, geometry, i)
+      trace_element(siddon_segment, Scatter(image, v), grid, geometry, i)
     end
   end
 end
 
-# The rays of data element i of the geometry through the grid (one, or the subrays of a CellSampled geometry);
-# returns the accumulated value of the action.
-@inline siddon_ray(action, grid, geometry, i) = trace_element(siddon_segment, action, grid, geometry, i)
+# The function that traces a ray in the forward projection: from plane to plane on CPUs, by layers of voxels
+# (layers.jl) on GPUs, where this is faster. The back projection by rays always goes from plane to plane: with
+# atomic additions, layers are slower. The weights agree up to rounding.
+forward_segment(::KA.CPU) = siddon_segment
+forward_segment(::KA.Backend) = siddon_layers
 
 # one ray from a to b of type rt
 @inline function siddon_segment(action, grid::VoxelGrid{T}, a, b, rt) where {T}
@@ -48,6 +50,18 @@ end
   amin, amax = clip(p, d, grid.lo, grid.hi, rt)   # the bounding box of the image mask
   amin < amax || return zero(T)
   siddon_traverse(action, grid.dims, p, d, norm(b - a), amin, amax)
+end
+
+# The plane between voxels next to the ray p + alpha d, and the position of the ray relative to it. Of a ray
+# almost in the plane, p - plane has no rounding error, while p + alpha d would be rounded onto the plane.
+@inline function nearest_plane(p::T, d::T, alpha::T) where {T}
+  plane = floor(muladd(alpha, d, p)) + T(0.5)
+  plane, muladd(alpha, d, p - plane)
+end
+# the voxel of the ray at alpha, in 1:n
+@inline function entry_voxel(p, d, alpha, n)
+  plane, distance = nearest_plane(p, d, alpha)
+  voxel_index(plane + oftype(p, 0.5) + floor(distance), n)
 end
 
 # index w of the next plane (at w + 1/2) from voxel v in direction s
@@ -63,7 +77,7 @@ end
 @inline function siddon_traverse(action, dims::NTuple{3,I}, p::SVector{3,T}, d::SVector{3,T}, len, amin, amax) where {I,T}
   s = sign.(d)
   step = SVector(unsafe_trunc(I, s[1]), unsafe_trunc(I, s[2]), unsafe_trunc(I, s[3]))
-  vox = map(voxel_index, p + amin * d, SVector(dims))
+  vox = map(entry_voxel, p, d, SVector(amin, amin, amin), SVector(dims))
   plane = map(first_plane, vox, s)
   invd = map(inverse, d)
   offset = map(crossing_offset, p, d)
