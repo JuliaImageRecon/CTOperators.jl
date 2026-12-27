@@ -106,8 +106,8 @@ nothing #hide
 # - rays that cross more voxels along `x` or `y` than along `z`.
 #
 # All other cases are back projected by rays: tilted detectors, parallel beams, several rays per
-# cell (see [Use Several Rays per Cell](@ref)) and a [`RayList`](@ref). So are images of one layer with
-# Siddon's method, for which rays are faster, and everything on the CPU, where atomic operations cost
+# cell (see [Use Several Rays per Cell](@ref)) and a [`RayList`](@ref). So are images of one layer,
+# where a thread has only one voxel per path, and everything on the CPU, where atomic operations cost
 # less and the faster way depends on the problem. The other projectors have only one way: the
 # distance-driven method goes by rays, the voxel-driven method by voxels.
 #

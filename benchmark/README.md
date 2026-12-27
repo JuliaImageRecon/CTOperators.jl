@@ -184,7 +184,8 @@ buffer, takes at most 3 % longer for the 256³ volumes and up to 30 % longer for
 | 2D fan beam, 512², 360 views | | | 4.7 ms | 3.0 ms |
 | 2D fan beam, 1024², 720 views | 20.0 ms | 28.3 ms | 28.1 ms | 22.8 ms |
 
-Siddon's method takes rays by default for images of one layer. On the CPU (6 threads) Joseph's `:voxels` is faster for a cone beam (64³ volume, 90 views: 27 ms against 61 ms),
+With a curved detector, Joseph's method takes 4.7 and 4.3 ms for the 512² fan beam and 28.1 and 36.3 ms for
+that of 1024². Images of one layer therefore take `:rays` by default. On the CPU (6 threads) Joseph's `:voxels` is faster for a cone beam (64³ volume, 90 views: 27 ms against 61 ms),
 about equal for a helix (27 against 23 ms) and slower for a 2D fan beam (76 against 22 ms), so the
 default there is `:rays`.
 

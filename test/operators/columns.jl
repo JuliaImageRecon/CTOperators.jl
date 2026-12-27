@@ -99,7 +99,7 @@ end
     @test uses_voxels(op) == gpu
     @test isconcretetype(fieldtype(typeof(op), :buffers))
     slice = P(GridGeometry((12, 11); center=(0, 0)), circular(; nv=1); storage=arrayType)
-    @test uses_voxels(slice) == (gpu && P === JosephProjector)
+    @test !uses_voxels(slice)
     @test !uses_voxels(P(image, tilted; storage=arrayType))
     # the size of the buffer; the results do not depend on the batches
     x = Array(adjoint(op) * y)

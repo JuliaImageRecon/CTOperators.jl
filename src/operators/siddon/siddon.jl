@@ -75,9 +75,8 @@ function siddon_projector(image::GridGeometry, geometry::AbstractProjectionGeome
   grid = VoxelGrid{T}(image, imagemask)
   SiddonProjector(image, grid, g, backend, launch, ProjectorMasks(image, g, imagemask, raymask),
                   default_tile(g, grid),
-                  # A ray that passes a voxel is at most half a diagonal, 0.71 voxels, away from its center.
-                  # For images of one layer, rays are faster (measured for a fan beam of 1024² pixels).
-                  column_buffers(launch, "SiddonProjector", g, grid; within=0.72, one_layer=false))
+                  # a ray that passes a voxel is at most half a diagonal, 0.71 voxels, away from its center
+                  column_buffers(launch, "SiddonProjector", g, grid; within=0.72))
 end
 
 projection_geometry(op::SiddonProjector) = op.geometry

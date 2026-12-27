@@ -65,13 +65,13 @@ end
 
 # The buffers a projector allocates for the back projection by voxels, or `nothing` if it back projects
 # by rays: by the option `backprojection` of `launch`, the device and the geometry. `within` is the distance
-# in voxels within which the method gives weight to a ray, at most 1; with `one_layer=false` the option :auto
-# takes rays for images of one layer.
-function column_buffers(launch, name, geometry, grid; within=1, one_layer=true)
+# in voxels within which the method gives weight to a ray, at most 1. In images of one layer a thread has only
+# one voxel per path, and rays are about as fast or faster.
+function column_buffers(launch, name, geometry, grid; within=1)
   config = isnothing(launch) ? LaunchConfig() : launch
   on_cpu = KA.get_backend(storage_array(geometry)) isa KA.CPU
   config.backprojection === :rays && return nothing
-  config.backprojection === :auto && (on_cpu || !one_layer && grid.dims[3] == 1) && return nothing
+  config.backprojection === :auto && (on_cpu || grid.dims[3] == 1) && return nothing
   reach = column_reach(geometry, grid)
   isnothing(reach) || return ColumnBuffers(geometry, within * reach, config.viewbatch)
   config.backprojection === :auto ||

@@ -34,7 +34,7 @@ device. Pass it to a projector with the keyword `launch`.
   `:voxels` runs one thread per 16 voxels along `z`, which collects the rays that pass them, without
   atomic operations; it needs a cone beam whose detector columns run along `z` and gives an
   `ArgumentError` for other geometries. `:auto` takes `:voxels` on GPUs for the geometries that allow
-  it, else `:rays` (also in Siddon's method for images of one layer). The results are the same up to
+  it, but `:rays` for images of one layer and in all other cases. The results are the same up to
   rounding. The other projectors have only one way and accept `:auto` and their own (`:voxels` for
   [`VoxelDrivenProjector`](@ref), `:rays` for the rest). See [Back Projection by Voxels](@ref).
 * `viewbatch`: the number of views that the back projection by voxels takes at a time. It holds a buffer of
