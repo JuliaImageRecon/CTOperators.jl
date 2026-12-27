@@ -48,6 +48,7 @@ makedocs(;
         "Use Ordered Subsets and Normalizations" => "generated/howto/subsets.md",
         "Use Masks" => "generated/howto/masks.md",
         "Use Several Rays per Cell" => "generated/howto/multiray.md",
+        "Model the Focal Spot" => "generated/howto/focalspot.md",
         "Differentiate through a Projector" => "generated/howto/differentiation.md",
       ],
       "Devices" => [
@@ -72,7 +73,7 @@ makedocs(;
         "Distance-Driven Method" => "generated/explanation/distancedriven.md",
         "Voxel-Driven Method" => "generated/explanation/voxeldriven.md",
         "Comparing Projectors" => "generated/explanation/comparing.md",
-        "Sampling the Detector Cells" => "generated/explanation/sampling.md",
+        "Sampling the Beam" => "generated/explanation/sampling.md",
       ],
       "Operators" => [
         "Masks" => "generated/explanation/masks.md",

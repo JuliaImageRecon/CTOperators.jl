@@ -11,12 +11,14 @@ struct Stacked end
 """
     supports_sampling(op::AbstractProjector, geometry, sampling) -> Bool
 
-Whether the projector `op` on `geometry` can sample `sampling` (a [`DetectorSampling`](@ref)) at all,
-fused or sequentially. `false` by default; `true` for detector sampling on detector geometries,
-except for the distance-driven projector, whose footprint already covers the cell. A projector of
-another package refuses a sampling with a method returning `false`.
+Whether the projector `op` on `geometry` can sample `sampling` (a [`FocalSpot`](@ref) or a
+[`DetectorSampling`](@ref)) at all, fused or sequentially. `false` by default; `true` for focal
+spots on `ConeBeam` and `ArcConeBeam` and for detector sampling on detector geometries, except for
+the distance-driven projector, whose footprint already covers the cell. A projector of another
+package refuses a sampling with a method returning `false`.
 """
 supports_sampling(op::AbstractProjector, g::AbstractProjectionGeometry, s::AbstractSampling) = false
+supports_sampling(op::AbstractProjector, g::Union{ConeBeam,ArcConeBeam}, ::FocalSpot) = true
 supports_sampling(op::AbstractProjector, g::AbstractDetectorGeometry, ::DetectorSampling) = true
 supports_sampling(op::DistanceDrivenProjector, g::AbstractDetectorGeometry, ::DetectorSampling) = false
 
@@ -32,34 +34,58 @@ with `fuses_sampling(::MyProjector, ::AbstractDetectorGeometry, ::DetectorSampli
 fuses_sampling(op, g, s, output) = false
 fuses_sampling(::Union{SiddonProjector,JosephProjector}, ::AbstractDetectorGeometry, ::DetectorSampling, ::Summed) = true
 
-# The projectors and the per-view weights of the terms of a sampled operator: one term per detector
-# sample run sequentially, or one term whose projector samples the cells in its kernel.
-function sample_terms(op::AbstractProjector, detector, execution::Symbol, output)
+# The projectors and the per-view weights of the terms of a sampled operator: one term per
+# combination of a source sample and a detector sample run sequentially (source outside, detector
+# inside); the detector samples of a projector that fuses them stay in one term.
+function sample_terms(op::AbstractProjector, source, detector, execution::Symbol, output)
   execution in (:auto, :fused, :sequential) ||
     throw(ArgumentError("execution must be :auto, :fused or :sequential, got :$execution"))
   g = projection_geometry(op)
   name = nameof(typeof(op))
-  isnothing(detector) && return [op], [ones(nviews(g))]
-  detector isa AbstractSampling || throw(ArgumentError("a sampling is a DetectorSampling, got $(typeof(detector))"))
-  supports_sampling(op, g, detector) ||
-    throw(ArgumentError("$name on a $(nameof(typeof(g))) does not support $(nameof(typeof(detector)))"))
-  T = eltype(op)
-  n = nviews(g)
+  for s in (source, detector)
+    isnothing(s) || s isa AbstractSampling || throw(ArgumentError("a sampling is a FocalSpot or a DetectorSampling, got $(typeof(s))"))
+    isnothing(s) || supports_sampling(op, g, s) ||
+      throw(ArgumentError("$name on a $(nameof(typeof(g))) does not support $(nameof(typeof(s)))"))
+  end
   flat = one_layer(image_geometry(op))
   span = flat ? InPlane() : FullCell()
-  flat && check_in_plane(detector.points)
-  fused = execution !== :sequential && fuses_sampling(op, g, detector, output)
-  execution === :fused && !fused &&
-    throw(ArgumentError("$name does not sample DetectorSampling in its kernel: use execution=:auto or :sequential"))
-  fused && return [similar_projector(op, multiray(g, detector.points, detector.weights, nothing, FullCell()))], [ones(n)]
-  varies_per_cell(detector.points) &&
-    throw(ArgumentError("$(nameof(typeof(detector.points))) varies per cell and needs a projector that samples it in " *
-                        "its kernel (SiddonProjector, JosephProjector); $name samples sequentially, one geometry per " *
-                        "offset"))
+  for s in (source, detector)
+    flat && !isnothing(s) && check_in_plane(s.points)
+  end
+  fused = !isnothing(detector) && execution !== :sequential && fuses_sampling(op, g, detector, output)
+  if execution === :fused
+    isnothing(source) ||
+      throw(ArgumentError("no projector samples a FocalSpot in its kernel: use execution=:auto or :sequential"))
+    isnothing(detector) || fused ||
+      throw(ArgumentError("$name does not sample DetectorSampling in its kernel: use execution=:auto or :sequential"))
+  end
+  if !isnothing(detector) && !fused && varies_per_cell(detector.points)
+    throw(ArgumentError("$(nameof(typeof(detector.points))) varies per cell and needs a projector that samples it in its " *
+                        "kernel (SiddonProjector, JosephProjector); $name samples sequentially, one geometry per offset"))
+  end
+  T = eltype(op)
+  n = nviews(g)
   device(m) = copyto!(geometry_array(g, size(m)...), T.(m))
-  offsets, weights = sample_offsets(detector, 1:n, span)
-  [similar_projector(op, shift(g; detector=device(offsets[l]))) for l in 1:npoints(detector)],
-  [weights[:, l] for l in 1:npoints(detector)]
+  sources = if isnothing(source)
+    [(nothing, ones(n))]
+  else
+    host = adapt(Array{Float64}, g)
+    offsets, weights = sample_offsets(source, 1:n, span)
+    [(device(spot_offsets(source, host, offsets[k])), weights[:, k]) for k in 1:npoints(source)]
+  end
+  detectors = if isnothing(detector) || fused
+    [(nothing, ones(n))]
+  else
+    offsets, weights = sample_offsets(detector, 1:n, span)
+    [(device(offsets[l]), weights[:, l]) for l in 1:npoints(detector)]
+  end
+  terms = []
+  for (delta, ws) in sources, (epsilon, wd) in detectors
+    gs = shift(g; source=delta, detector=epsilon)
+    gk = fused ? multiray(gs, detector.points, detector.weights, nothing, FullCell()) : gs
+    push!(terms, (similar_projector(op, gk), ws .* wd))
+  end
+  [t[1] for t in terms], [t[2] for t in terms]
 end
 
 """
@@ -119,11 +145,12 @@ end
 const SampledOperator = Union{SampleSum,SampleStack}
 
 """
-    sampled(op::AbstractProjector; detector=nothing, execution=:auto)
+    sampled(op::AbstractProjector; source=nothing, detector=nothing, execution=:auto)
 
-The projector `op` averaged over the samples of the detector cells (`detector`, a
-[`DetectorSampling`](@ref)): the weighted mean of the line integrals along the rays to every detector
-sample, `sum_k w_k A_k x`, with the data size of `op` and the exact adjoint. `op` keeps its element type, device, launch, image mask,
+The projector `op` averaged over the samples of a focal spot (`source`, a [`FocalSpot`](@ref)) and of
+the detector cells (`detector`, a [`DetectorSampling`](@ref)): the weighted mean of the line
+integrals along the rays from every source sample to every detector sample, `sum_k w_k A_k x`, with
+the data size of `op` and the exact adjoint. `op` keeps its element type, device, launch, image mask,
 ray mask and (for the voxel-driven projector) its scale.
 
 * `execution`: `:auto` (the default) samples in the projector's kernel where it can (detector
@@ -138,23 +165,24 @@ Returns `op` itself, a projector on the sampled geometry, or a [`SampleSum`](@re
 # Example
 ```julia
 op = JosephProjector(image, geometry)
-A = sampled(op; detector=DetectorSampling(JitteredPoints(2); weights=GaussianWeights(0.4)))
+spot = FocalSpot(0.4; points=DiskPoints(2, 6), weights=GaussianWeights(0.25))
+A = sampled(op; source=spot, detector=DetectorSampling(RegularPoints(2)))
 y = A * x
 ```
 """
-function sampled(op::AbstractProjector; detector=nothing, execution::Symbol=:auto)
-  isnothing(detector) && return op
-  ops, weights = sample_terms(op, detector, execution, Summed())
+function sampled(op::AbstractProjector; source=nothing, detector=nothing, execution::Symbol=:auto)
+  isnothing(source) && isnothing(detector) && return op
+  ops, weights = sample_terms(op, source, detector, execution, Summed())
   length(ops) == 1 && all(isone, only(weights)) && return only(ops)
   sample_operator(SampleSum, ops, weights)
 end
 
 """
-    stacked(op::AbstractProjector; detector=nothing, execution=:auto)
+    stacked(op::AbstractProjector; source=nothing, detector=nothing, execution=:auto)
 
-The projections of `op` for every sample of `detector` (see [`sampled`](@ref)) side by side, a
-[`SampleStack`](@ref) with data of size `(datasize(op)..., K)`: `K` the number of detector samples,
-each run by one projector. A projector that declares
+The projections of `op` for every sample of `source` and `detector` (see [`sampled`](@ref)) side by
+side, a [`SampleStack`](@ref) with data of size `(datasize(op)..., K)`: `K` the number of source
+samples times that of the detector samples, each run by one projector. A projector that declares
 `fuses_sampling(…, ::CTOperators.Stacked) = true` keeps its detector samples in one term instead
 (none of this package does). Their weights are [`sample_weights`](@ref).
 
@@ -165,8 +193,8 @@ B = stacked(op; detector=DetectorSampling(RegularPoints(2)))   # 4 ray positions
 size(B * x) == (datasize(op)..., 4)
 ```
 """
-function stacked(op::AbstractProjector; detector=nothing, execution::Symbol=:auto)
-  ops, weights = sample_terms(op, detector, execution, Stacked())
+function stacked(op::AbstractProjector; source=nothing, detector=nothing, execution::Symbol=:auto)
+  ops, weights = sample_terms(op, source, detector, execution, Stacked())
   sample_operator(SampleStack, ops, weights)
 end
 

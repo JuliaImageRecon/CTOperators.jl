@@ -76,8 +76,9 @@ end
   fused = sampled(SiddonProjector(image, c); detector=DetectorSampling(RegularPoints(2)), execution=:fused)
   @test tile(CTOperators.projection_geometry(fused), image) == rows
   arc = cone(; detector=:arc)
-  @test tile(CTOperators.Shifted(arc, repeat([0.4, 0.1], 1, 20)), image) == rows
-  @test tile(CTOperators.Shifted(arc, [zeros(1, 20); (1:20)']), image) == single
+  @test tile(CTOperators.Shifted(arc, nothing, repeat([0.4, 0.1], 1, 20)), image) == rows
+  @test tile(CTOperators.Shifted(arc, nothing, [zeros(1, 20); (1:20)']), image) == single
+  @test tile(CTOperators.Shifted(arc, repeat([0.4, 0.1, 0.3], 1, 20), nothing), image) == rows
   # heights that differ by less than a voxel count as one: a source that wobbles by 0.4 and by 4 voxels
   wobble(h) = cone(; source_z=h .* sin.(5 .* angles))
   @test tile(wobble(0.2), image) == rows

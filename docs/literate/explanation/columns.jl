@@ -118,7 +118,7 @@ nothing #hide
 #
 # All other cases are back projected by rays: tilted detectors, parallel beams, points that differ
 # from cell to cell, a curved detector sampled with one projector per sample (see
-# [Sampling the Detector Cells](@ref)) and a [`RayList`](@ref). By default, so are 2D images and
+# [Sampling the Beam](@ref)) and a [`RayList`](@ref). By default, so are 2D images and
 # volumes with a single `z` slice, where there is no stack to share the work, and everything on the
 # CPU, where atomic operations cost less; there, the faster way depends on the problem. The other
 # projectors have only one way: the distance-driven method goes by rays, the voxel-driven method by

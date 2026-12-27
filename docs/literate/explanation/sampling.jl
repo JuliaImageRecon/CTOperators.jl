@@ -1,11 +1,12 @@
-# # Sampling the Detector Cells
+# # Sampling the Beam
 #
-# A ray-driven projector traces one ray per data element, from the source to the center of a
+# A ray-driven projector traces one ray per data element, from a point source to the center of a
 # detector cell.
-# A real measurement averages over the area of the cell. This page explains what [`sampled`](@ref)
-# computes with samples of the detector cells ([`DetectorSampling`](@ref)), how the samples are placed
+# A real measurement averages over the area of the cell and over the focal spot, where the rays
+# start. This page explains what [`sampled`](@ref) computes with samples of the detector cells
+# ([`DetectorSampling`](@ref)) and of the focal spot ([`FocalSpot`](@ref)), how the samples are placed
 # and weighted, how they are executed, and where random positions come from.
-# [Use Several Rays per Cell](@ref) shows how to use them.
+# [Use Several Rays per Cell](@ref) and [Model the Focal Spot](@ref) show how to use them.
 
 using CTOperators, CairoMakie
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "multiray_figures.jl")) #hide
@@ -27,6 +28,10 @@ nothing #hide
 # The back projection is the exact adjoint: every ray adds its share ``w_{ik} / \sum_l w_{il}`` of
 # ``y_i``. Miao (2013) calls the integral over the area of a ray path the "area integral" model; the
 # rays of a cell sample such an integral.
+#
+# A [`FocalSpot`](@ref) adds samples at the start of the rays: the rays of a view start at the
+# points of the spot, with weights normalized over the spot. With both, the rays of a data element
+# run from every source sample to every detector sample, with the products of the weights.
 #
 # ### Averaging intensities
 #
@@ -61,6 +66,7 @@ fig = points_figure([("RegularPoints(3, 3)", RegularPoints(3, 3), UniformWeights
                      ("JitteredPoints(3, 3)", JitteredPoints(3, 3; seed=1), UniformWeights()), #hide
                      ("RandomPoints(9)", RandomPoints(9; seed=3), UniformWeights()), #hide
                      ("GaussianPoints(9, 0.3)", GaussianPoints(9, 0.3; seed=1), UniformWeights()), #hide
+                     ("DiskPoints(3, 8)", DiskPoints(3, 8), UniformWeights()), #hide
                      ("RegularPoints(3, 3),\nGaussianWeights(0.3)", RegularPoints(3, 3), GaussianWeights(0.3))]) #hide
 save("sampling_points.png", fig) #hide
 nothing #hide
@@ -77,16 +83,153 @@ nothing #hide
 # * **Gaussian points** are normally distributed around the cell center, and all rays count equally:
 #   the distribution of the positions is the weighting. Points may land outside the cell, which
 #   models blur across neighboring cells.
+# * **Disk points** (`DiskPoints`) lie on rings of equal area inside the disk of radius 1/2, the same
+#   in every cell: a circular focal spot, or an elliptical one when its two sizes differ.
 # * **Given points** (`Points`) are the same in every cell and may lie outside it.
 # * **Gaussian weights** describe a similar response with fixed positions: the points stay where
 #   they are, and the rays near the edges count less.
 #
 # For images one voxel thick in `z` (2D images, or 3D images with `nz = 1`) the projectors keep all
-# rays in the image plane: `RegularPoints` and `JitteredPoints` with several subcells along `v` are
-# rejected, and the other strategies get offsets along `v` of 0. Joseph's method
+# rays in the image plane: `RegularPoints` and `JitteredPoints` with several subcells along `v`, and
+# `DiskPoints`, are rejected, and the other strategies get offsets along `v` of 0. Joseph's method
 # interpolates along `z` between voxel centers, so a ray away from the plane through the voxel
 # centers is weighted down, and a tilted ray may leave the image.
 
+# ## The focal spot
+#
+# A [`FocalSpot`](@ref)`(fu, fv; points, weights)` is a flat patch of size `fu × fv` through the
+# source, with the same point and weighting strategies as the cells (offsets in units of the spot
+# size). For a flat detector the patch is parallel to the detector, `fu` along its rows; for a
+# detector on an arc it is perpendicular to the central ray. In images one voxel thick in `z` the
+# spot is sampled along `u` only, with the same rules as the cells above.
+#
+# With the spot parallel to a flat detector, the rays from all its points through a point `p` meet
+# the detector at the same magnification `M` (the distance from the spot plane to the detector over
+# that to `p`). A source sample at offset `δ` moves the image of `p` by `-(M - 1) δ`: the shadow of
+# the spot is the spot scaled by `M - 1`, and it depends on where `p` lies. For an object, the edge
+# of its shadow spreads over a band of width `f (M - 1)` on the detector, with `f` the size of the
+# spot: the penumbra. Tilley et al. (2016) call this the depth-dependent blur of the source: modeled
+# ideally by integrating the transmission over a fine sampling of rays across the spot, which they
+# describe as expensive, and approximated in their work by one convolution in the plane of the
+# object. `sampled` does the sampling.
+#
+# The figures below are computed with the package: a disk of radius 8 mm and thickness 4 mm that
+# faces the source, with attenuation `μ` per mm, in a volume of 48³ voxels of 1 mm (each voxel holds
+# the fraction of it inside the disk); one view of a flat detector of 96 × 96 cells of 1 mm, 300 mm
+# from the source; Joseph's method. Every line through the disk along the beam has the same length,
+# so its projection has a sharp edge. The source is 150 mm or 60 mm from the disk, which is
+# magnified by `M = 2` or `M = 5`. The spot is a disk of 3 mm (`DiskPoints(4, 12)`, 48 samples).
+# Two projections of each scan: with the point source (`op`), and with the spot, the mean of the line
+# integrals (`sampled(op; source=spot)`).
+
+volume = GridGeometry((48, 48, 48); center=(0, 0, 0));
+## the disk: radius 8 in x and z, thickness 4 along y (the beam); voxels hold their fraction inside
+function disk(mu; n=4)
+  x = zeros(Float32, 48, 48, 48)
+  subs = ((1:n) .- (n + 1) / 2) ./ n
+  for k in 1:48, j in 1:48, i in 1:48
+    c = (i - 24.5, j - 24.5, k - 24.5)
+    inside = count(hypot(c[1] + a, c[3] + b) <= 8 && abs(c[2] + d) <= 2 for a in subs, d in subs, b in subs)
+    x[i, j, k] = mu * inside / n^3
+  end
+  x
+end
+spot = FocalSpot(3.0; points=DiskPoints(4, 12))
+scan(dso) = circular_cone_beam(; angles=[0.0], dso, dsd=300, nu=96, nv=96, du=1.0)
+function projections(dso, mu)
+  op = JosephProjector(volume, scan(dso))
+  x = disk(mu)
+  (point=(op * x)[:, :, 1], spot=(sampled(op; source=spot) * x)[:, :, 1])
+end
+scans = Dict(dso => projections(dso, 0.25) for dso in (150, 60));
+
+# The scan with `M = 5`: the spot (its samples in orange) on the right, the disk, and the detector
+# showing the projection with the spot (`μ = 0.25`; dark for large line integrals). The lines run in the plane of the orbit from the edges of the spot past the rim of the
+# disk: the red ones end at the edge of the full shadow, the orange ones at the outer edge of the
+# penumbra.
+
+fig = Figure(size=(820, 440)) #hide
+ax = Axis3(fig[1, 1]; aspect=:data, azimuth=-0.35pi, elevation=0.12pi, xlabel="y", ylabel="x", zlabel="z", #hide
+           perspectiveness=0.3) #hide
+dso, M = 60, 5 #hide
+det_y = dso - 300 #hide
+us = collect(-47.5:1.0:47.5) #hide
+img = scans[60].spot #hide
+surface!(ax, fill(det_y, 96, 96), [u for u in us, v in us], [v for u in us, v in us]; color=-img, colormap=:grays, #hide
+         shading=NoShading) #hide
+offsets = [CTOperators.point_offset(spot.points, Float64, 0, 0, 1, k) for k in 1:48] #hide
+scatter!(ax, fill(dso, 48), [3 * o[1] for o in offsets], [3 * o[2] for o in offsets]; color=:orange, markersize=5) #hide
+mesh!(ax, Makie.GeometryBasics.Cylinder(Point3f(-2, 0, 0), Point3f(2, 0, 0), 8f0); color=:steelblue) #hide
+text!(ax, Point3f(dso, 0, 12); text="focal spot", align=(:center, :bottom)) #hide
+text!(ax, Point3f(0, 0, 12); text="disk", align=(:center, :bottom)) #hide
+text!(ax, Point3f(det_y, 0, 50); text="detector", align=(:center, :bottom)) #hide
+for sx in (-1.5, 1.5), ox in (-8.0, 8.0) #hide
+  hit = sx + (ox - sx) * 300 / dso #hide
+  lines!(ax, [dso, det_y], [sx, hit], [0.0, 0.0]; color=sign(sx) == sign(ox) ? :red : :orange, linewidth=1.5) #hide
+end #hide
+hidedecorations!(ax) #hide
+save("sampling_scene.png", fig) #hide
+nothing #hide
+# ![A disk between a focal spot and the detector, with the projection on the detector](sampling_scene.png)
+
+# The detector images, cut to the shadow, for both magnifications (`μ = 0.25`, the same gray scale):
+
+fig = Figure(size=(820, 430)) #hide
+for (j, (dso, M)) in enumerate(((150, 2), (60, 5))), (i, (name, key)) in enumerate((("point source", :point), ("spot, 3 mm", :spot))) #hide
+  r = 8 * M + 8 #hide
+  cells = max(1, round(Int, 48.5 - r)):min(96, round(Int, 48.5 + r)) #hide
+  local ax = Axis(fig[i, j]; aspect=DataAspect(), title="M = $M, $name", xticksvisible=false, yticksvisible=false, #hide
+            xticklabelsvisible=false, yticklabelsvisible=false) #hide
+  heatmap!(ax, -getproperty(scans[dso], key)[cells, cells]; colormap=:grays, colorrange=(-1, 0)) #hide
+end #hide
+save("sampling_detector.png", fig) #hide
+nothing #hide
+# ![Detector images with a point source and with a spot, at two magnifications](sampling_detector.png)
+
+# With the point source the edge of the shadow spreads over a few cells, from the voxels of 1 mm,
+# magnified. The spot adds a band of `f (M - 1)` = 3 cells for `M = 2`, where the two images hardly
+# differ, and of 12 cells for `M = 5`, where the edge with the spot is visibly wider.
+#
+# Where the band comes from: every source sample casts its own shadow of the disk, sharp and of
+# radius `8 M` cells, shifted by `-(M - 1) δ`. On the detector image with the spot for `M = 5`, the
+# outlines of the 48 shadows (thin) and of two samples from opposite edges of the spot (colored): the
+# full shadow is where all shadows overlap, the penumbra where only some of them lie.
+
+fig = Figure(size=(500, 470)) #hide
+ax = Axis(fig[1, 1]; aspect=DataAspect(), xlabel="u (cells)", ylabel="v (cells)") #hide
+heatmap!(ax, -scans[60].spot; colormap=:grays, colorrange=(-1, 0)) #hide
+circle(c, r) = [Point2f(c[1] + r * cos(t), c[2] + r * sin(t)) for t in range(0, 2pi, 200)] #hide
+shift(o) = (48.5 - (5 - 1) * 3 * o[1], 48.5 - (5 - 1) * 3 * o[2]) #hide
+for o in offsets #hide
+  lines!(ax, circle(shift(o), 40); color=(:orange, 0.35), linewidth=0.7) #hide
+end #hide
+left, right = argmin(o -> o[1], offsets), argmax(o -> o[1], offsets) #hide
+lines!(ax, circle(shift(left), 40); color=:red, linewidth=2, label="sample at u = $(round(3 * left[1]; digits=2)) mm") #hide
+lines!(ax, circle(shift(right), 40); color=:steelblue, linewidth=2, label="sample at u = $(round(3 * right[1]; digits=2)) mm") #hide
+axislegend(ax; position=:rb, framevisible=false) #hide
+save("sampling_shadows.png", fig) #hide
+nothing #hide
+# ![The shadows of the single spot samples on the detector](sampling_shadows.png)
+
+# Profiles through the center of the detector for `M = 5`, with the band `f (M - 1)` around the edge of
+# the point-source shadow shaded:
+
+fig = Figure(size=(500, 320)) #hide
+ax = Axis(fig[1, 1]; xlabel="u (cells from the center)", ylabel="line integral", title="M = 5") #hide
+for e in (-40, 40) #hide
+  vspan!(ax, e - 6, e + 6; color=(:orange, 0.15)) #hide
+end #hide
+lines!(ax, us, scans[60].point[:, 48]; color=:black, label="point source") #hide
+lines!(ax, us, scans[60].spot[:, 48]; color=:steelblue, linewidth=2, label="spot") #hide
+xlims!(ax, -50, 50) #hide
+axislegend(ax; position=:cb, framevisible=false) #hide
+save("sampling_profiles.png", fig) #hide
+nothing #hide
+# ![Profiles through the shadow of the disk](sampling_profiles.png)
+
+# In the band the profile with the spot falls off over its whole width, that of the point source over a
+# few cells.
+#
 # ## Shifted geometries
 #
 # A projector that does not sample in its kernel gets one geometry per detector sample, with the
@@ -94,6 +237,10 @@ nothing #hide
 # beam these are plain `ConeBeam`s and `ParallelBeam`s with a moved detector center. A detector on an
 # arc is a cylinder about the source, so its samples are [`CTOperators.Shifted`](@ref) geometries,
 # which move the end of the rays along the cylinder.
+#
+# The samples of a focal spot move the start of the rays. For a flat detector these are plain `ConeBeam`s
+# with a moved source. Moving the source of a detector on an arc would move the detector with it, so
+# its samples are `Shifted` geometries, too, whose detector stays where it is.
 #
 # ## Fused and sequential
 #
@@ -104,7 +251,8 @@ nothing #hide
 #   projector on a geometry with several rays per cell. On GPUs, the back projection goes by voxels
 #   instead if the points are the same in every cell and the geometry allows it (see [Back Projection
 #   by Voxels](@ref)).
-# * **One projector per sample** ("sequential"): every other projector. `sampled` builds a projector
+# * **One projector per sample** ("sequential"): every other projector, and the focal spot for all
+#   projectors. `sampled` builds a projector
 #   on a shifted geometry for each sample and sums them with their weights per view in a
 #   [`SampleSum`](@ref). It costs `K` projections and holds one data and one image buffer, and the
 #   buffer of every projector that back projects by voxels. Shifting a geometry moves all its cells
@@ -114,8 +262,8 @@ nothing #hide
 #
 # The keyword `execution` chooses: `:auto` (in the kernel where the projector can, else one projector
 # per sample), `:fused` or `:sequential`. What is possible at all is decided by dispatch on the
-# projector, the geometry and the sampling ([`CTOperators.supports_sampling`](@ref)): a ray list has
-# no cells, and the distance-driven projector refuses detector sampling, since its footprint already
+# projector, the geometry and the sampling ([`CTOperators.supports_sampling`](@ref)): a parallel beam
+# has no source for a spot, a ray list has no cells, and the distance-driven projector refuses detector sampling, since its footprint already
 # covers the cell. Whether a kernel samples is
 # [`CTOperators.fuses_sampling`](@ref); a projector of another package declares it with one method
 # (see [Write a Sampling Strategy](@ref)).
@@ -155,7 +303,9 @@ nothing #hide
 #   bounding box of the image mask per ray; by voxels, the data of masked elements are set to zero.
 # * `sampled(subset(op, views); ...)` numbers the views of the subset anew, so its random offsets
 #   differ from those of the same views of `sampled(op; ...)`: subset after sampling.
-# * The voxel-driven projector samples the detector cells through one projector per sample.
+# * The voxel-driven projector samples a focal spot and the detector cells through one projector per
+#   sample; on an arc detector it finds where the ray from a shifted source through a voxel meets the
+#   cylinder by a quadratic equation.
 # * A geometry with several rays per cell has no single ray per data element. A projector that
 #   traces only one ray per cell fails with a `MethodError` for `ray` when applied, instead of
 #   silently ignoring the other rays.
@@ -168,3 +318,6 @@ nothing #hide
 #   Techniques 9(3), 21–38, 2020.
 # - C. Miao, "Comparative studies of different system models for iterative CT image
 #   reconstruction", master's thesis, Wake Forest University, 2013.
+# - S. Tilley II, J. H. Siewerdsen, J. W. Stayman, "Model-based iterative reconstruction for
+#   flat-panel cone-beam CT with focal spot blur, detector blur, and correlated noise", Physics in
+#   Medicine and Biology 61(1), 296–319, 2016.

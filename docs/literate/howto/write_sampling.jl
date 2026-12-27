@@ -38,7 +38,7 @@ end
 # [`CTOperators.random_pair`](@ref) gives random numbers that are fixed by the seed, the cell, the
 # view and a number, usually the ray; here always 1, so that all rays of a cell share one rotation.
 # They are the same in the forward and the back projection and on every device;
-# [Sampling the Detector Cells](@ref) explains why a generator with state does not work here.
+# [Sampling the Beam](@ref) explains why a generator with state does not work here.
 #
 # `point_offset` runs inside the kernels, so it must not allocate, and the fields of the type must be
 # plain values, not arrays. Since `RingPoints` stores a floating-point number, it also says how to
@@ -59,7 +59,8 @@ CTOperators.subray_weight(::LinearWeights, du, dv) = max(1 - abs(du), 0) * max(1
 
 # ## Using them
 #
-# The new types work like those of the package, in [`sampled`](@ref) and [`DetectorSampling`](@ref). In
+# The new types work like those of the package, in [`sampled`](@ref), [`DetectorSampling`](@ref) and
+# [`FocalSpot`](@ref). In
 # one cell, the blue square, with the marker area relative to the largest weight in the panel: the
 # ring with two seeds, which rotate it, as other cells do; and `LinearWeights` on regular points,
 # where the corners count less.
