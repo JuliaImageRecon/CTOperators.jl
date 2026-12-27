@@ -24,5 +24,6 @@ CTOperators = {path = ".."}
 
 [compat]
 Documenter = "1"
-LinearOperatorCollection = "2.4"
+LinearOperatorCollection = "2.5.1"
 Literate = "2"
+RegularizedLeastSquares = "0.17"
