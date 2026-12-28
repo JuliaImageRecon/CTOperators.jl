@@ -52,8 +52,8 @@
 # `mul!(y, op, x)` and `mul!(z, adjoint(op), y)` reuse preallocated arrays. Iterative solvers work
 # unchanged when their data lives on the device; the solvers of RegularizedLeastSquares.jl allocate
 # their work arrays like the measured data. The normal operator `normalOperator(op)` of
-# LinearOperatorCollection.jl runs on the projector's device; for Siddon, Joseph and distance-driven
-# it needs no buffer for the projection data (see [Normal Operator](@ref)):
+# LinearOperatorCollection.jl runs on the projector's device. It holds one array of the size of the
+# projection data, for the result of the forward projection:
 #
 # ```julia
 # using RegularizedLeastSquares, LinearOperatorCollection
@@ -86,15 +86,19 @@
 #
 # - The ray-driven projectors (Siddon, Joseph, distance-driven) run one thread per ray: their
 #   forward projections need no atomic operations, their back projections add into the image from
-#   many rays at once with atomic additions. The voxel-driven projector is the reverse: one
-#   thread per voxel or run of voxels, atomic additions in the forward projection, none in the back
-#   projection.
+#   many rays at once with atomic additions. For many cone-beam scans, the back projections of
+#   Siddon's and Joseph's method run one thread per 16 voxels above each other (along `z`) instead,
+#   without atomic additions (see [Back Projection by Voxels](@ref)). The voxel-driven projector is
+#   the reverse of the ray-driven ones: one thread per voxel or run of voxels, atomic additions in
+#   the forward projection, none in the back projection.
 # - The workgroup size and the layout of the work over the threads (the order in which threads take
 #   the rays, or the voxels per thread of the voxel-driven projector) can be tuned for a device with
-#   the keyword `launch`, a [`LaunchConfig`](@ref); the defaults (tiles of 8 × 8 detector cells, one
+#   the keyword `launch`, a [`LaunchConfig`](@ref); the defaults (tiles of 64 rays, one
 #   tile per workgroup; runs of 2 voxels) were chosen on an AMD Radeon RX 7900 XT. See
 #   [Workgroups, Ray Order and Runs of Voxels](@ref).
-# - The projector holds no workspace: its memory is the geometry (a few numbers per view for
-#   detector geometries, two points per ray for ray lists) and the masks.
-# - Creating a projector is cheap; for ordered subsets, create the projectors of all subsets once
+# - The memory of a projector is the geometry (a few numbers per view for detector geometries, two
+#   points per ray for ray lists) and the masks. If Siddon's or Joseph's back projection takes voxels,
+#   it also holds a buffer with the data of up to 16 views (`viewbatch` of [`LaunchConfig`](@ref)); such a
+#   projector must not be applied by several tasks at once.
+# - Creating a projector takes little time; for ordered subsets, create the projectors of all subsets once
 #   (see [Use Ordered Subsets and Normalizations](@ref)).

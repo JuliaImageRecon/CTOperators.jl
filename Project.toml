@@ -15,14 +15,12 @@ Tomograms = "a558cd07-c343-4fc3-8cfc-66b31d775242"
 [weakdeps]
 ChainRulesCore = "d360d2e6-b24c-11e9-a2a3-2a2ae2dbcce4"
 ImageGeoms = "9ee76f2b-840d-4475-b6d6-e485c9297852"
-LinearOperatorCollection = "a4a2c56f-fead-462a-a3ab-85921a5f2575"
 LinearOperators = "5c8ed15e-5a4c-59e4-a42b-c7e8811fb125"
 Sinograms = "02a14def-c6e6-4ab0-b2df-0ab64bc8cdd7"
 
 [extensions]
 CTOperatorsChainRulesCoreExt = "ChainRulesCore"
 CTOperatorsImageGeomsExt = "ImageGeoms"
-CTOperatorsLinearOperatorCollectionExt = ["LinearOperatorCollection", "LinearOperators"]
 CTOperatorsLinearOperatorsExt = "LinearOperators"
 CTOperatorsSinogramsExt = "Sinograms"
 
@@ -53,6 +51,7 @@ Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 BFloat16s = "ab4f0b2a-ad5b-11e8-123f-65d77653426b"
 ChainRulesTestUtils = "cdddcdb0-9152-4a09-a978-84456f9df70a"
 ImagePhantoms = "71a99df6-f52c-4da1-bd2a-69d6f37f3252"
+LinearOperatorCollection = "a4a2c56f-fead-462a-a3ab-85921a5f2575"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 Sinograms = "02a14def-c6e6-4ab0-b2df-0ab64bc8cdd7"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"

@@ -20,7 +20,7 @@ export fov, fov_center
 export datasize, nrays, ray, raytype, nviews, detectorsize, subset, projection_geometry
 export AbstractProjector, AdjointCTOperator, SiddonProjector, JosephProjector, DistanceDrivenProjector, VoxelDrivenProjector, LaunchConfig
 export AbstractVoxelScale, LineIntegralScale, UnitScale
-export image_geometry, imagesize, rowsums, colsums
+export image_geometry, imagesize, rowsums, colsums, subset_blocks
 export AbstractSampling, DetectorSampling, sampled, stacked, SampleSum, SampleStack
 
 # not exported, but part of the interface: for projectors, geometries and strategies of other packages

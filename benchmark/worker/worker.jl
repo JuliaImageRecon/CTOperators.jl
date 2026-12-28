@@ -16,6 +16,8 @@ const PROBLEM_NAMES = ARGS[4:end]
 device_name() = "CPU"
 device_array(state, a) = a
 synchronize(state) = nothing
+# the projection data of a library in the order of ours, for the error
+our_layout(state, y) = y
 
 include(joinpath(@__DIR__, "..", "src", "problems.jl"))
 include(joinpath(@__DIR__, "adapters", LIB * ".jl"))
@@ -39,7 +41,7 @@ function measure(p::Problem)
   if measures_error(p)
     forward!(state, y, x)
     idx, exact = error_rays(p)
-    err = norm(Float64.(vec(Array(y))[idx]) - exact) / norm(exact)
+    err = norm(Float64.(vec(our_layout(state, Array(y)))[idx]) - exact) / norm(exact)
   end
   (minimum(bf).time / 1e9, median(bf).time / 1e9, minimum(bb).time / 1e9, median(bb).time / 1e9, t_setup, err)
 end

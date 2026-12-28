@@ -6,7 +6,9 @@ ImagePhantoms = "71a99df6-f52c-4da1-bd2a-69d6f37f3252"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 RadonKA = "86de8297-835b-47df-b249-c04e8db91db5"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
-Tomograms = "a558cd07-c343-4fc3-8cfc-66b31d775242"
 
 [sources]
 CTOperators = {path = "../../.."}
+
+[compat]
+RadonKA = "0.7"

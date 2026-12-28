@@ -104,11 +104,15 @@ end
 # The kernels use the index type of the grid: both types give identical results, and the arithmetic
 # stays in the type, also at the edges of the volume, where neighbors lie outside.
 @testitem "VoxelGrid: kernels in both index types" tags = [:operators] setup = [Rays] begin
-  using CTOperators: VoxelGrid, Gather, Scatter, siddon_segment, joseph_segment, to_index
+  using CTOperators: VoxelGrid, Gather, Scatter, siddon_segment, siddon_layers, joseph_segment, to_index
   image = GridGeometry((9, 7, 5); spacing=(1.0, 1.25, 0.8), center=(-0.3, 0.25, -0.08))
   grid32, grid64 = VoxelGrid{Float64,Int32}(image), VoxelGrid{Float64,Int64}(image)
   g = helical_cone_beam(; angles=range(0, 3pi, 7), pitch=4, dso=30, dsd=60, nu=13, nv=9, du=1.2, dv=1.0)
   x = rand(prod(size(image)))
+  for i in 1:nrays(g)
+    a, b = ray(g, i)
+    @test siddon_layers(Gather(x), grid32, a, b, raytype(g)) == siddon_layers(Gather(x), grid64, a, b, raytype(g))
+  end
   for segment in (siddon_segment, joseph_segment), i in 1:nrays(g)
     a, b = ray(g, i)
     @test segment(Gather(x), grid32, a, b, raytype(g)) == segment(Gather(x), grid64, a, b, raytype(g))

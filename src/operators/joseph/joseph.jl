@@ -14,7 +14,11 @@ the layer. Compared with [`SiddonProjector`](@ref):
 * the projection is exact for images that are linear functions of the position rather than for
   voxel images.
 
-Works with every [`AbstractProjectionGeometry`](@ref). The back projection is the exact adjoint.
+Works with every [`AbstractProjectionGeometry`](@ref). The back projection is the exact adjoint. On GPUs, for
+most cone beams whose detector columns run along `z` and images of several layers, it runs one thread per 16
+voxels instead of one per ray, which is faster (see [Back Projection by Voxels](@ref)). It then holds a buffer
+for the data of a few views (`viewbatch` of [`LaunchConfig`](@ref)), so it must not be applied by several
+tasks at once.
 
 Outside the volume the image is zero; across the ray it fades to zero up to half a voxel beyond
 the faces of the volume. If a segment starts or ends inside the volume, only the part of the end
@@ -52,13 +56,16 @@ z = adjoint(op) * y        # back projection
 * P. M. Joseph, "An improved algorithm for reprojecting rays through pixel images", IEEE
   Transactions on Medical Imaging 1(3), 192–196, 1982.
 """
-struct JosephProjector{T,G<:AbstractProjectionGeometry{T},B<:KA.Backend,I<:GridGeometry,L<:Union{Nothing,LaunchConfig},M<:ProjectorMasks,V<:VoxelGrid{T}} <: AbstractProjector{T,G}
+struct JosephProjector{T,G<:AbstractProjectionGeometry{T},B<:KA.Backend,I<:GridGeometry,L<:Union{Nothing,LaunchConfig},
+                       M<:ProjectorMasks,V<:VoxelGrid{T},C<:Union{Nothing,ColumnBuffers{T}}} <: AbstractProjector{T,G}
   image::I
   grid::V
   geometry::G
   backend::B
   launch::L
   masks::M
+  tile::NTuple{3,Int}   # see launch_tile
+  buffers::C            # of the back projection by voxels, `nothing` if it goes by rays
 end
 
 function JosephProjector(image::GridGeometry, geometry::AbstractProjectionGeometry; imagemask=nothing,
@@ -77,8 +84,9 @@ function joseph_projector(image::GridGeometry, geometry::AbstractProjectionGeome
   check_ray_layout(launch, "JosephProjector")
   g = one_layer(image) ? in_plane(geometry) : geometry
   backend = KA.get_backend(storage_array(g))
-  JosephProjector(image, VoxelGrid{T}(image, imagemask), g, backend, launch,
-                  ProjectorMasks(image, g, imagemask, raymask))
+  grid = VoxelGrid{T}(image, imagemask)
+  JosephProjector(image, grid, g, backend, launch, ProjectorMasks(image, g, imagemask, raymask),
+                  default_tile(g, grid), column_buffers(launch, "JosephProjector", g, grid))
 end
 
 projection_geometry(op::JosephProjector) = op.geometry
@@ -86,6 +94,7 @@ image_geometry(op::JosephProjector) = op.image
 similar_projector(op::JosephProjector, geometry::AbstractProjectionGeometry; raymask=ray_mask(op)) =
   joseph_projector(op.image, geometry, op.launch, image_mask(op), raymask)
 projector_masks(op::JosephProjector) = op.masks
+launch_tile(op::JosephProjector) = op.tile
 handles_raymask(::JosephProjector) = true
 KA.get_backend(op::JosephProjector) = op.backend
 
@@ -93,8 +102,13 @@ forward!(y, op::JosephProjector, x) = launch_rays!(joseph_forward_kernel!, op, y
 
 function backward!(x, op::JosephProjector, y)
   fill!(x, zero(eltype(x)))
-  launch_rays!(joseph_backward_kernel!, op, vec(x), y)
+  if isnothing(op.buffers)
+    launch_rays!(joseph_backward_kernel!, op, vec(x), y)
+  else
+    gather_columns!(joseph_column, x, op, y, op.buffers)
+  end
   x
 end
 
 include("kernels.jl")
+include("columns.jl")

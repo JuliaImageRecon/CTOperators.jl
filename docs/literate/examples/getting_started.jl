@@ -5,7 +5,7 @@
 # [RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl).
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection
-using Tomograms: axiscoords
+using CTOperators.Tomograms: axiscoords
 using CairoMakie, Random   # for the figures and the noise of this example
 using WGLMakie, Bonito #hide
 WGLMakie.activate!(px_per_unit=2, scalefactor=1) #hide
@@ -99,12 +99,11 @@ motion_app(geometry, params, y, n) #hide
 # ## Reconstruction
 #
 # CGNR solves the least-squares problem `min ‖A x − y‖²` with the projector `op` as `A`, using only
-# forward and back projections. It also needs the normal operator `adjoint(op) * op`, which
-# `normalOperator` of
+# forward and back projections. It applies them together, as the normal operator `adjoint(op) * op`,
+# which `normalOperator` of
 # [LinearOperatorCollection.jl](https://github.com/JuliaImageRecon/LinearOperatorCollection.jl)
-# provides; for this projector it applies `AᵀA` in one pass over the rays, without an array for the
-# projection data (see [Normal Operator](@ref)). The solvers work on vectors, hence `vec(y)` and the
-# `reshape` of the result.
+# provides: it runs the two one after the other and reuses one array for the projection data in
+# between. The solvers work on vectors, hence `vec(y)` and the `reshape` of the result.
 
 solver = createLinearSolver(CGNR, op; AHA=normalOperator(op), iterations=40);
 x = reshape(solve!(solver, vec(y)), size(x_true));

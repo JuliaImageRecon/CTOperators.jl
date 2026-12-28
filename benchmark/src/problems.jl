@@ -4,7 +4,7 @@
 
 using CTOperators, LinearAlgebra, StaticArrays
 using ImagePhantoms: ellipsoid, phantom, radon
-using Tomograms: axiscoords, spacing
+using CTOperators.Tomograms: axiscoords, spacing
 
 struct Problem
   name::String

@@ -9,7 +9,7 @@
 # happens inside.
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, LinearAlgebra, CairoMakie
-using Tomograms: axiscoords
+using CTOperators.Tomograms: axiscoords
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "tutorial_figures.jl")) #hide
 nothing #hide
 

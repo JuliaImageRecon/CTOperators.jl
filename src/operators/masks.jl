@@ -64,9 +64,10 @@ ray_mask(op::AbstractCTOperator) = projector_masks(op).rays
 """
     handles_raymask(op) -> Bool
 
-Whether `op` applies its ray mask itself (masked rays give 0 in the forward projection and add
-nothing in the back projection); otherwise the generic layer multiplies by the mask. Default
-`false`; the projectors of this package define it as `true` and skip masked rays in their kernels.
+Whether `op` applies its ray mask itself (masked rays give 0 in the forward projection and add nothing in the
+back projection); otherwise the generic layer multiplies by the mask. Default `false`; the projectors of this
+package define it as `true`: their kernels skip masked rays or, in the back projection by voxels, set their
+data to zero.
 """
 handles_raymask(op::AbstractCTOperator) = false
 

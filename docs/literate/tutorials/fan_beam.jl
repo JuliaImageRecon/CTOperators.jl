@@ -5,7 +5,7 @@
 # has to turn: a full turn, a short scan of half a turn plus the fan angle, or only half a turn.
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, CairoMakie
-using Tomograms: axiscoords
+using CTOperators.Tomograms: axiscoords
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "tutorial_figures.jl")) #hide
 nothing #hide
 

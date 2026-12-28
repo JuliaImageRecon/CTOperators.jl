@@ -28,7 +28,7 @@ y = op * rand(Float32, 128, 128, 128)        # projections, size (256, 128, 360)
 - **Projectors for iterative reconstruction**: a projector is created once and applied many times;
   the back projection is the exact adjoint of the forward projection.
 - **Two ray-driven projectors**: Siddon's method, which weights each voxel by the exact length of
-  the ray inside it (in the incremental form of Jacobs et al.), and Joseph's method, which
+  the ray inside it, and Joseph's method, which
   interpolates linearly between voxel centers; see [Siddon's Method](@ref) and
   [Joseph's Method](@ref).
 - **A distance-driven projector** (De Man & Basu), which averages the image over the area each
@@ -74,7 +74,7 @@ y = op * rand(Float32, 128, 128, 128)        # projections, size (256, 128, 360)
   ([Siddon's Method](@ref), [Joseph's Method](@ref), the [Distance-Driven Method](@ref) and the
   [Voxel-Driven Method](@ref)), how they [compare](@ref "Comparing Projectors"),
   [how the detector cells are sampled](@ref "Sampling the Detector Cells"),
-  [masks](@ref "Masks"), the [normal operator](@ref "Normal Operator"), and
+  [masks](@ref "Masks"), the [back projection by voxels](@ref "Back Projection by Voxels"), and
   [workgroups, ray order and runs of voxels](@ref "Workgroups, Ray Order and Runs of Voxels").
 - The reference lists all types and functions by domain: [Images](api/images.md),
   [Projection Geometries](api/geometries.md), [Operators](api/operators.md),
@@ -94,8 +94,8 @@ y = op * rand(Float32, 128, 128, 128)        # projections, size (256, 128, 360)
 - [Sinograms.jl](https://github.com/JuliaImageRecon/Sinograms.jl) describes CT geometries and
   provides analytic reconstruction (FBP, FDK); the projectors accept its geometries directly.
 - [RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl) computes Radon transforms and back
-  projections, parallel-beam (also attenuated) and of arbitrary in-plane rays, slice by slice with
-  KernelAbstractions.jl, also on GPUs.
+  projections with KernelAbstractions.jl, also on GPUs: parallel beams (also attenuated), arbitrary
+  rays within the slices, and cone beams.
 - [SPECTrecon.jl](https://github.com/JuliaImageRecon/SPECTrecon.jl) provides forward and back
   projectors and ML-EM reconstruction for SPECT.
 - [LinearOperatorCollection.jl](https://github.com/JuliaImageRecon/LinearOperatorCollection.jl)

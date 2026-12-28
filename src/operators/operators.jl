@@ -148,6 +148,47 @@ function subset(op::AbstractProjector{T,<:Union{AbstractDetectorGeometry,CellSam
   isnothing(rays) ? similar_projector(op, g) : similar_projector(op, g; raymask=Array(rays)[:, :, views])
 end
 
+"""
+    subset_blocks(op::AbstractProjector, nsubsets; mode=:interleaved) -> (ops, rows)
+
+The projectors of `nsubsets` subsets of the views of `op` (detector geometries, also with several rays per
+cell) and, for each, the indices of its data in `vec(op * x)`: the blocks of rows of ordered-subset methods.
+With LinearOperatorCollection.jl, `RowBlockOp(subset_blocks(op, 10)...)` stacks them into one operator, e.g.
+for the keyword `blocks` of the OS-SART solver of RegularizedLeastSquares.jl:
+`createLinearSolver(OSSART, op; blocks=RowBlockOp(subset_blocks(op, 10)...))`.
+
+`mode=:interleaved` takes every `nsubsets`-th view, so that consecutive subsets see the object from
+different directions; `:contiguous` takes consecutive views, whose data indices are ranges (no
+copies of the data). Interleaved views are farther apart, so that the rays that run together on a GPU
+share fewer voxels and the forward projection takes longer. The index vectors live on the device of the
+projector.
+"""
+function subset_blocks(op::AbstractProjector{T,<:Union{AbstractDetectorGeometry,CellSampled}}, nsubsets::Integer;
+                       mode::Symbol=:interleaved) where {T}
+  nv = nviews(projection_geometry(op))
+  n = clamp(nsubsets, 1, nv)
+  views = if mode == :interleaved
+    [k:n:nv for k in 1:n]
+  elseif mode == :contiguous
+    [(div((k - 1) * nv, n) + 1):div(k * nv, n) for k in 1:n]
+  else
+    throw(ArgumentError("mode must be :interleaved or :contiguous, got :$mode"))
+  end
+  cells = prod(detectorsize(projection_geometry(op)))
+  [subset(op, v) for v in views], [data_rows(op, v, cells) for v in views]
+end
+
+# the indices of the data of the views v in the flat data of op: a range for consecutive views,
+# else an index vector on the device of op
+function data_rows(op, v, cells)
+  if step(v) == 1
+    return ((first(v) - 1) * cells + 1):(last(v) * cells)
+  end
+  I = last(v) * cells <= typemax(Int32) ? Int32 : Int64
+  idx = I[(k - 1) * cells + j for k in v for j in 1:cells]
+  copyto!(KA.allocate(KA.get_backend(op), I, length(idx)), idx)
+end
+
 Adapt.adapt_structure(to, op::AbstractProjector) = similar_projector(op, adapt(to, projection_geometry(op)))
 
 """
@@ -162,19 +203,20 @@ device_geometry(geometry, ::Type{T}, storage) where {T} = adapt(storage isa Unio
 
 include("masks.jl")
 include("launch.jl")
+include("columns.jl")
 include("siddon/siddon.jl")
 include("joseph/joseph.jl")
 include("distancedriven/distancedriven.jl")
 
-# The launch of the ray-driven projectors (launch.jl): on GPUs tiles of 8 x 8 detector cells for
-# detector geometries, one tile per workgroup; on the CPU and for ray lists data order.
+# The launch of the ray-driven projectors (launch.jl): on GPUs the tile `launch_tile(op)` for detector
+# geometries, one tile per workgroup; on the CPU and for ray lists data order. Every ray-driven projector
+# has a method of `launch_tile`: the tile chosen for its geometry when it was built (`default_tile`).
 # (KA.GPU is no help: since KernelAbstractions 0.10 it is the same as KA.Backend, the CPU included)
 const RayDrivenProjector = Union{SiddonProjector,JosephProjector,DistanceDrivenProjector}
-launch_layout(::RayDrivenProjector, geometry, backend) =
-  backend isa KA.CPU || !(geometry isa Union{AbstractDetectorGeometry,CellSampled}) ? () : (8, 8)
+launch_layout(op::RayDrivenProjector, geometry, backend) =
+  backend isa KA.CPU || !(geometry isa Union{AbstractDetectorGeometry,CellSampled}) ? () : launch_tile(op)
 launch_workgroupsize(::RayDrivenProjector, layout) = nothing
-launch_workgroupsize(::RayDrivenProjector, layout::NTuple{2,Int}) = prod(layout)
+launch_workgroupsize(::RayDrivenProjector, layout::Union{NTuple{2,Int},NTuple{3,Int}}) = prod(layout)
 
 include("voxeldriven/voxeldriven.jl")
 include("sampled.jl")
-include("normal.jl")

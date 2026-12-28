@@ -5,7 +5,7 @@
 using CTOperators, WGLMakie, Bonito, CairoMakie, LinearAlgebra
 using CTOperators: cell_ray, project_point
 using ImagePhantoms
-using Tomograms: axiscoords
+using CTOperators.Tomograms: axiscoords
 
 # The 2D fan beam of the figures (as on the distance-driven page): an n x n image of unit pixels,
 # the source at distance dso from the center, a detector of nu cells of width du at distance dsd

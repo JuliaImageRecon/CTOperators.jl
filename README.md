@@ -18,7 +18,7 @@ projection is the exact adjoint of its forward projection.
 - **Projectors for iterative reconstruction**: a projector is created once and applied many times;
   the back projection is the exact adjoint of the forward projection.
 - **Two ray-driven projectors**: Siddon's method, which weights each voxel by the exact length of
-  the ray inside it (in the incremental form of Jacobs et al.), and Joseph's method, which
+  the ray inside it, and Joseph's method, which
   interpolates linearly between voxel centers.
 - **A distance-driven projector** (De Man & Basu), which averages the image over the area each
   detector cell sees, for detector geometries.

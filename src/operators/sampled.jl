@@ -67,8 +67,8 @@ end
 
 The operator of [`sampled`](@ref) when it sums several projectors: `y = sum_k w_k .* (A_k x)` with
 a weight per view (or per data element, see `SampleSum(B, weights)`) for every
-projector `A_k`, and the exact adjoint. Holds a data and an image buffer, so it must not be applied
-by several tasks at once.
+projector `A_k`, and the exact adjoint. Holds a data and an image buffer, besides those of the
+projectors, so it must not be applied by several tasks at once.
 
 # Example
 ```julia

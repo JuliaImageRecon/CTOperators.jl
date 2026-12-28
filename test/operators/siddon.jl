@@ -168,3 +168,95 @@ end
   y32 = SiddonProjector(image, g; eltype=Float32) * Float32.(x)
   @test maximum(abs.(y32 .- y64)) < 1e-4 * maximum(y64)
 end
+
+@testitem "Siddon: rays almost along a voxel boundary" tags = [:siddon] begin
+  using Random
+  # an even number of voxels and an odd number of cells: central rays run along a plane between voxels up
+  # to rounding, and the rounded crossings of that plane can lie anywhere on the ray
+  for n in (40, 128), scan in (:circular, :helical)
+    image = GridGeometry((n, n, 8); center=(0, 0, 0))
+    settings = (; dso=2n, dsd=4n, nu=n + 1, nv=9, du=2.0, dv=2.0)
+    g = scan === :circular ? circular_cone_beam(; angles=range(0, 2pi, 25)[1:24], settings...) :
+        helical_cone_beam(; angles=range(0, 4pi, 25), pitch=4, z0=-4, settings...)
+    op = SiddonProjector(image, g)
+    chords = op * ones(Float32, size(image))
+    # no negative lengths: images of values in [0, 1] give at most the length of the ray in the image
+    for seed in 1:3
+      y = op * rand(MersenneTwister(seed), Float32, size(image))
+      @test all(>=(0), y)
+      @test all(y .<= chords .* 1.001f0 .+ 1f-3)
+    end
+    @test all(>=(0), adjoint(op) * ones(Float32, datasize(g)))
+    # the ray may count for the voxels on either side of the plane; both sides together do not depend on that
+    pairs(x) = x .+ reverse(x; dims=1) .+ reverse(x; dims=2) .+ reverse(x; dims=(1, 2))
+    x32 = adjoint(op) * ones(Float32, datasize(g))
+    x64 = adjoint(SiddonProjector(image, g; eltype=Float64)) * ones(datasize(g))
+    @test pairs(x32) ≈ pairs(x64) rtol=1e-4
+  end
+end
+
+# The forward projection on GPUs (layers.jl) against the exact lengths, from the sorted crossings with all planes
+@testitem "Siddon: by layers" tags = [:siddon] setup = [RayTraversal] begin
+  using CTOperators: siddon_layers, siddon_segment, to_index
+  function exact(x, grid, a, b, rt)
+    p, d = big.(to_index(grid, a)), big.((b - a) ./ grid.deltas)
+    crossings = reduce(vcat, [((0:size(x, k)) .+ 0.5 .- p[k]) ./ d[k] for k in 1:3 if !iszero(d[k])])
+    lo, hi = rt isa RaySegment ? (big(0.0), big(1.0)) : extrema(crossings)
+    crossings = sort!([lo; hi; filter(t -> lo < t < hi, crossings)])
+    total = big(0.0)
+    for (s, t) in zip(crossings, crossings[2:end])
+      v = round.(Int, p + (s + t) / 2 * d)
+      if t - s > 1e-30 && checkbounds(Bool, x, v...)
+        total += (t - s) * x[v...]
+      end
+    end
+    Float64(total * norm(big.(b - a)))
+  end
+  for dims in ((9, 7, 8), (40, 3, 2), (6, 8, 1), (1, 1, 1))
+    center = (-0.375, -0.125, 0.25)
+    image = GridGeometry(dims; center)
+    grid = VoxelGrid{Float64}(image)
+    x = rand(MersenneTwister(1), dims...)
+    checked = Gather(CheckedImage(vec(x)))
+    errors = map(rays_of_all_kinds(MersenneTwister(2), image, center, 1000)) do (a, b, rt)
+      y = siddon_layers(checked, grid, a, b, rt)
+      # A ray parallel to planes between voxels may lie in one. It counts for the same side as from plane to
+      # plane, so that the forward projection fits the back projections; `exact` takes neither side of such a ray.
+      parallel = any(k -> b[k] == a[k], 1:3)
+      reference = parallel ? siddon_segment(checked, grid, a, b, rt) : exact(x, grid, a, b, rt)
+      abs(y - reference)
+    end
+    @test maximum(errors) < 1e-9
+    # both ways agree, also in Float32 and in the bounding box of an image mask
+    imagemask = falses(dims)
+    imagemask[map(n -> cld(n, 3):cld(2n, 3), dims)...] .= true
+    for T in (Float32, Float64), mask in (nothing, imagemask)
+      grid = VoxelGrid{T}(image, mask)
+      differences = map(rays_of_all_kinds(MersenneTwister(3), image, center, 20000)) do (a, b, rt)
+        ray = (T.(a), T.(b), rt)
+        abs(siddon_layers(checked, grid, ray...) - siddon_segment(checked, grid, ray...))
+      end
+      @test maximum(differences) < 2000eps(T) * maximum(dims)
+    end
+  end
+end
+
+# An even number of voxels and an odd number of cells: the central rays of some views cross a plane between voxels
+# at a tiny angle. Both projections have to split them at the same place.
+@testitem "Siddon: adjoint for rays along voxel boundaries" tags = [:siddon, :gpu] setup = [Backends] begin
+  using Random
+  n = 32
+  image = GridGeometry((n, n, 4); center=(0, 0, 0))
+  settings = (; dso=2n, dsd=4n, nu=n + 1, nv=5, du=2.0, dv=2.0)
+  scans = (parallel_beam(; angles=range(0, 2pi, 9)[1:8], nu=n + 1, nv=4, du=1.0),
+           circular_cone_beam(; angles=range(0, 2pi, 9)[1:8], settings...),
+           helical_cone_beam(; angles=range(0, 4pi, 17), pitch=1, z0=-1, settings...))
+  for arrayType in arrayTypes, T in floatTypes, g in scans, backprojection in (:auto, :rays)
+    op = SiddonProjector(image, g; eltype=T, storage=arrayType, launch=LaunchConfig(; backprojection))
+    x = rand(MersenneTwister(1), T, size(image))
+    y = rand(MersenneTwister(2), T, datasize(g))
+    forward = Array(op * adapt(arrayType, x))
+    back = Array(adjoint(op) * adapt(arrayType, y))
+    @test sum(Float64.(forward) .* y) ≈ sum(Float64.(x) .* back) rtol=10eps(T)
+  end
+end
