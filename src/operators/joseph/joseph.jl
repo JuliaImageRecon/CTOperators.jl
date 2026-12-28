@@ -30,8 +30,8 @@ Keywords:
 * `eltype` is the element type of the computation and of the stored geometry.
 * `storage` is the array type that selects the device (`Array`, `CuArray`, `ROCArray`, …). Image
   and projection data passed to the operator must live on that device.
-* `launch` is a [`LaunchConfig`](@ref) to tune the kernel launches for a device, `nothing` for the
-  defaults of the device.
+* `launch` is a [`LaunchConfig`](@ref) to tune the kernel launches for a device, `:tune` to measure which one is
+  fastest (see [`CTOperators.tune`](@ref)), `nothing` for the defaults of the device.
 * `raymask` is `nothing` or an array with one entry per data element, of the data size
   (`raymask[u, v, view]`) or a vector, on any device: the data elements that are used (`true`). It is stored
   as `Bool` on the device of the operator. Masked data elements give 0 in the forward projection and
@@ -73,9 +73,10 @@ struct JosephProjector{T,G<:AbstractProjectionGeometry{T},B<:KA.Backend,I<:GridG
 end
 
 function JosephProjector(image::GridGeometry, geometry::AbstractProjectionGeometry; imagemask=nothing,
-                         eltype::Type{T}=Float32, storage=Array, launch::Union{Nothing,LaunchConfig}=nothing,
+                         eltype::Type{T}=Float32, storage=Array, launch::Union{Nothing,LaunchConfig,Symbol}=nothing,
                          raymask=nothing) where {T<:AbstractFloat}
-  joseph_projector(image, device_geometry(geometry, T, storage), launch, imagemask, raymask)
+  config = tuned_launch(JosephProjector, launch, image, geometry; eltype=T, storage, imagemask, raymask)
+  joseph_projector(image, device_geometry(geometry, T, storage), config, imagemask, raymask)
 end
 
 JosephProjector(image::GridGeometry, geometry; kwargs...) =

@@ -101,5 +101,6 @@
 #   the ray-driven projectors of many scans also hold a buffer, of 35 MB for 256³ and 138 MB for 512³ voxels
 #   in `Float32`; such a projector must not be applied by several tasks at once. See
 #   [The buffer](@ref launch-buffer) for its size and how to make it smaller.
+# - [Tune a Projector for Your Device](@ref) lets the projector measure which settings are fastest on your GPU.
 # - Creating a projector takes little time; for ordered subsets, create the projectors of all subsets once
 #   (see [Use Ordered Subsets and Normalizations](@ref)).

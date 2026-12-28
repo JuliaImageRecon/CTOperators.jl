@@ -206,7 +206,8 @@ nothing #hide
 #   that share one. `adapt` gives a copy with its own buffer.
 #
 # The rules and sizes were measured on one GPU, an AMD Radeon RX 7900 XT (see `benchmark/README.md` of the
-# repository). On other devices they are a starting point.
+# repository). On other devices they are a starting point; [Tune a Projector for Your Device](@ref) shows how to measure
+# what is fastest on yours.
 #
 # ## [Runs of voxels](@id launch-runs)
 #

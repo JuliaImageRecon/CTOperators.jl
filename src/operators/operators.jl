@@ -227,4 +227,5 @@ launch_workgroupsize(::RayDrivenProjector, layout) = nothing
 launch_workgroupsize(::RayDrivenProjector, layout::Union{NTuple{2,Int},NTuple{3,Int}}) = prod(layout)
 
 include("voxeldriven/voxeldriven.jl")
+include("tune.jl")
 include("sampled.jl")

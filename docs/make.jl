@@ -53,6 +53,7 @@ makedocs(;
       "Devices" => [
         "Run on a GPU" => "generated/howto/gpu.md",
         "Choose the Precision" => "generated/howto/precision.md",
+        "Tune a Projector for Your Device" => "generated/howto/tune.md",
       ],
       "Custom Components" => [
         "Write a Projector" => "generated/howto/write_projector.md",
