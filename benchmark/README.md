@@ -24,6 +24,10 @@ cells, runs of voxels) of one projector (`Siddon`, `Joseph`, `DistanceDriven`, `
 one problem. The layout has no effect on a back projection by voxels, the default of Siddon and Joseph for
 most cone beams on GPUs.
 
+To check the defaults on another GPU, `julia --project=benchmark/envs/ctoperators benchmark/survey_launch.jl <cuda|rocm>
+[device] [sizes]` prints tables of the ways to project (whole rays, blocks of 32 to 256 layers) and back project (rays,
+voxels) for cone, helical and parallel beams, with the name of the GPU and the defaults in bold.
+
 Options: `--libs` (comma separated), `--threads` (comma separated, default all cores), `--device`
 (the GPU of GPU libraries, counted from 1, default 1; e.g. a free one on a shared machine), `--budget`
 (seconds of repeated calls per measurement, default 2). Measure on a quiet machine.
@@ -134,19 +138,20 @@ Observations:
 
 ### RadonKA on the same rays
 
-[RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl) 0.7.1 and CTOperators (branch `nh/perf`) with the default launch
-configuration, both with KernelAbstractions 0.10, Float32, minimum time, 2026-12-27. Siddon and RadonKA compute
+[RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl) 0.7.1 and CTOperators with the default launch
+configuration, both with KernelAbstractions 0.10, Float32, minimum time. GPU: CTOperators 0.6.0, 2026-12-28; CPU: branch
+`nh/perf` (0.5.0), 2026-12-27. Siddon and RadonKA compute
 the same operator and have the same phantom errors. Forward / back.
 
 AMD Radeon RX 7900 XT, AMDGPU.jl 2.13 (also the desktop GPU in use: approximate):
 
 | problem | Siddon | Joseph | RadonKA |
 |---|---|---|---|
-| cone128 | 1.5 / 4.9 ms | 1.7 / 3.8 ms | 1.5 / 4.0 ms |
-| cone256 | 31 / 70 ms | 47 / 50 ms | 23 / 51 ms |
-| helix256 | 29 / 47 ms | 42 / 37 ms | – |
+| cone128 | 1.5 / 4.9 ms | 1.6 / 3.8 ms | 1.5 / 3.8 ms |
+| cone256 | 28 / 67 ms | 26 / 49 ms | 22 / 49 ms |
+| helix256 | 21 / 45 ms | 21 / 35 ms | – |
 | parallel128 | 1.0 / 9.0 ms | 1.5 / 27 ms | 1.4 / 1.5 ms |
-| parallel256 | 16 / 166 ms | 24 / 474 ms | 7.8 / 7.9 ms |
+| parallel256 | 15 / 165 ms | 22 / 480 ms | 7.4 / 7.5 ms |
 
 AMD Ryzen 9 9900X, 24 threads:
 
@@ -155,9 +160,9 @@ AMD Ryzen 9 9900X, 24 threads:
 | cone128 | 63 / 161 ms | 70 / 335 ms | 72 / 77 ms |
 | parallel128 | 42 / 126 ms | 68 / 317 ms | 4.1 / 45 ms |
 
-- Cone beams on the GPU: RadonKA's forward projection takes as long as Siddon's for 128³ and is 1.4× faster for
-  256³, its back projection is 1.2 to 1.4× faster. Joseph's back projection takes about as long as RadonKA's.
-- Parallel beams: RadonKA is faster, except for the forward projection of parallel128 on the GPU, and 21× in
+- Cone beams on the GPU: RadonKA's forward projection takes as long as Siddon's for 128³ and is 1.3× faster for
+  256³, its back projection is 1.3 to 1.4× faster. Joseph's back projection takes about as long as RadonKA's.
+- Parallel beams: RadonKA is faster, except for the forward projection of parallel128 on the GPU, and 22× in
   the back projection of parallel256 on the GPU. Its rays
   stay in one slice, and it handles the slices together; CTOperators traces every ray on its own.
 - Cone beam on the CPU: the forward projections take about the same time, RadonKA's back projection is 2.1×
