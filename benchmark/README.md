@@ -10,7 +10,7 @@ julia benchmark/bench.jl run quick                  # all libraries, 128³ probl
 julia benchmark/bench.jl run standard --threads 1,24
 julia benchmark/bench.jl run quick --libs ctoperators-joseph,parallelproj --budget 1
 julia benchmark/bench.jl run standard --libs ctoperators-siddon-rocm,ctoperators-joseph-rocm,radonka-rocm --threads 1
-julia benchmark/bench.jl run standard --libs ctoperators-siddon-cuda,ctoperators-joseph-cuda,parallelproj-cuda --threads 1
+julia benchmark/bench.jl run standard --libs ctoperators-siddon-cuda,ctoperators-joseph-cuda,radonka-cuda,parallelproj-cuda --threads 1
 ```
 
 GPU libraries (`*-rocm`: AMD GPUs through AMDGPU.jl; `*-cuda`: NVIDIA GPUs through CUDA.jl, and
@@ -54,8 +54,8 @@ OpenMP).
   - `radonka`: `radon!`/`backproject!` with the rays of our geometry, for the circular cone beams
     (`RadonFlexibleCone`) and the parallel beams (`RadonParallelRectangle`); it has no helical scans. Its
     projection data have the order `(u, view, v)`, ours `(u, v, view)`.
-  - `ctoperators-<method>-rocm` and `-cuda`, `radonka-rocm`: the same on a GPU,
-    with image, data (and RadonKA's angles) as `ROCArray`s. Adapters for devices define
+  - `ctoperators-<method>-rocm` and `-cuda`, `radonka-rocm` and `-cuda`: the same on a GPU,
+    with image, data (and RadonKA's angles) as `ROCArray`s or `CuArray`s. Adapters for devices define
     `device_array` (moves the worker's arrays to the device), `synchronize` (the timings wait for
     the device) and `device_name`; the defaults are those of the CPU.
 
