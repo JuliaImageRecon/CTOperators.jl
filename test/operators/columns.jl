@@ -85,15 +85,65 @@ end
   end
   # geometries whose rays do not form such columns, or that do not say so, go by rays
   c = circular(; detector=:arc)
-  for g in (parallel_beam(; angles, nu=19, nv=17, du=1.0), CTOperators.Shifted(c, zeros(2, 8)))
-    cells = CTOperators.CellSampled(g, RegularPoints(2))
-    @test isnothing(column_reach(cells, VoxelGrid{Float32}(image)))
-    @test !uses_voxels(SiddonProjector(image, cells; launch=LaunchConfig()))
-  end
+  cells = CTOperators.CellSampled(CTOperators.Shifted(c, zeros(2, 8)), RegularPoints(2))
+  @test isnothing(column_reach(cells, VoxelGrid{Float32}(image)))
+  @test !uses_voxels(SiddonProjector(image, cells; launch=LaunchConfig()))
   # points that differ between the cells have no columns of rays
   jittered = CTOperators.CellSampled(circular(), JitteredPoints(2; seed=1))
   @test isnothing(column_reach(jittered, VoxelGrid{Float32}(image)))
   @test_throws ArgumentError SiddonProjector(image, jittered; launch=VOXELS)
+end
+
+@testitem "columns: level rays" tags = [:siddon, :joseph, :gpu] setup = [Backends, Columns] begin
+  using CTOperators: LevelTables
+  Random.seed!(1)
+  image, flat = column_image(), GridGeometry((12, 11); center=(0.1, 0.2))
+  flipped = GridGeometry((12, 11, 18); spacing=(1.0, 1.1, 0.9), direction=[-1 0 0; 0 1 0; 0 0 -1])
+  # planes between voxels and voxel centers on the rays, up to the faces of the image
+  even = GridGeometry((12, 12, 16); center=(0, 0, 0))
+  parallel(; nv=17, kwargs...) = parallel_beam(; angles, nu=19, nv, du=0.97, dv=1.03, kwargs...)
+  aligned = parallel_beam(; angles=range(0, 2pi, 9)[1:8], nu=19, nv=17, du=1.0)
+  oblique(g) = ParallelBeam(3 .* g.direction, g.center .+ 5 .* g.direction, g.u .+ 0.3 .* g.direction, g.v; g.nu, g.nv)
+  below(g) = ParallelBeam(g.direction, g.center, g.u, -g.v; g.nu, g.nv)
+  cells(g, points) = CTOperators.CellSampled(g, points)
+  cases = [("parallel", image, parallel(; offset_u=2.3, offset_v=1.2)), ("rows downwards", image, below(parallel())),
+           ("oblique detector", image, oblique(parallel())), ("flipped image", flipped, parallel()),
+           ("fine rows", image, parallel(; nv=60, dv=0.3)), ("coarse rows", image, parallel(; nv=5, dv=3.7)),
+           ("on planes and faces", even, aligned), ("sampled", image, cells(parallel(), RegularPoints(2, 3))),
+           ("2D parallel", flat, parallel(; nv=1)), ("2D fan", flat, circular(; nv=1)),
+           ("2D fan, arc", flat, circular(; nv=1, detector=:arc)), ("fan in a volume", image, circular(; nv=1)),
+           ("2D fan, sampled", flat, cells(circular(; nv=1), RegularPoints(3, 1)))]
+  for P in (SiddonProjector, JosephProjector), (name, im, g) in cases, arrayType in arrayTypes, T in floatTypes
+    @testset "$P, $name, $arrayType{$T}" begin
+      y = adapt(arrayType, rand(T, datasize(g)))
+      masks = (; imagemask=rand(size(im)...) .> 0.2, raymask=rand(datasize(g)...) .> 0.2)
+      for options in ((;), masks)
+        rays, voxels = (P(im, g; eltype=T, storage=arrayType, launch, options...) for launch in (RAYS, VOXELS))
+        @test voxels.tables isa LevelTables
+        x = adjoint(voxels) * y
+        @test isapprox(Array(x), Array(adjoint(rays) * y); rtol=100eps(T))
+        @test test_adjoint(voxels, voxels, x, y)
+        # one view per batch, and a subset with the buffer of its parent
+        small = P(im, g; eltype=T, storage=arrayType, launch=LaunchConfig(; backprojection=:voxels, buffersize=1), options...)
+        @test small.tables.nviews == 1
+        @test isapprox(Array(adjoint(small) * y), Array(x); rtol=100eps(T))
+        part = subset(voxels, 2:3)
+        @test part.buffer === voxels.buffer
+        @test isapprox(Array(adjoint(part) * y[:, :, 2:3]), Array(adjoint(subset(rays, 2:3)) * y[:, :, 2:3]); rtol=100eps(T))
+      end
+    end
+  end
+end
+
+@testitem "columns: rays along the upper face" tags = [:siddon] setup = [Columns] begin
+  # the source at the height of the upper face of the image: the level ray belongs to the last slice
+  image = GridGeometry((12, 11, 16); center=(0, 0, 0))
+  g = circular()
+  raised = ConeBeam(g.source .+ [0, 0, 8], g.center .+ [0, 0, 8], g.u, g.v; g.nu, g.nv)
+  y = zeros(datasize(g)); y[:, 9, :] .= 1
+  rays, voxels = (SiddonProjector(image, raised; eltype=Float64, launch) for launch in (RAYS, VOXELS))
+  @test sum(adjoint(rays) * y) > 0
+  @test adjoint(voxels) * y ≈ adjoint(rays) * y
 end
 
 @testitem "columns: masked data" tags = [:siddon, :joseph] setup = [Columns] begin
@@ -122,7 +172,13 @@ end
   @test !works(circular(; dso=30, dsd=33))
   @test !works(circular(; dv=8.0))
   # other geometries
-  @test !works(parallel_beam(; angles, nu=19, nv=17, du=1.0)) && !works(RayList(c))
+  @test !works(RayList(c))
+  # parallel beams: also with detectors oblique to the rays, but not with rays or rows that leave the slices
+  p = parallel_beam(; angles, nu=19, nv=17, du=1.0)
+  tilted(; direction=p.direction, u=p.u, v=p.v) = ParallelBeam(direction, p.center, u, v; nu=19, nv=17)
+  @test works(p) && works(tilted(; u=p.u .+ 0.3 .* p.direction))
+  @test !works(tilted(; direction=p.direction .+ [0, 0, 0.01])) && !works(tilted(; u=p.u .+ 0.01 .* p.v))
+  @test !works(tilted(; v=p.v .+ 0.01 .* p.u)) && !works(ParallelBeam(p.direction, p.center, p.v, p.u; nu=17, nv=19))
 end
 
 @testitem "columns: configuration" tags = [:siddon, :joseph, :gpu] setup = [Backends, Columns] begin
@@ -136,7 +192,7 @@ end
     @test uses_voxels(op) == gpu
     @test isconcretetype(fieldtype(typeof(op), :tables))
     slice = P(GridGeometry((12, 11); center=(0, 0)), circular(; nv=1); storage=arrayType)
-    @test !uses_voxels(slice)
+    @test uses_voxels(slice) == gpu
     @test !uses_voxels(P(image, tilted; storage=arrayType))
     # the size of the buffer; the results do not depend on the batches
     x = Array(adjoint(op) * y)

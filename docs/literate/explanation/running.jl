@@ -39,8 +39,8 @@
 # projector is created, not again in the iterations of a solver. Projectors that need none, such as
 # those on the CPU by default, have none.
 #
-# By default there is room for 128 layers of the image or 16 views of the data, whichever is larger. For cone beams in
-# `Float32`:
+# By default there is room for 128 layers of the image or 16 views of the data, whichever is larger; for an image of a single
+# slice, 64 views. For cone beams in `Float32`:
 #
 # | image | detector | buffer | decided by |
 # |:------|:---------|:-------|:-----------|

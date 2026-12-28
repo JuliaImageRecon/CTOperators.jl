@@ -28,10 +28,18 @@
   ntuple(m -> muladd(width, rows_of_voxel(data, faces[m], faces[m+1], zero(T)), acc[m]), Val(K))
 end
 
+# The weights for level rays (launch/level.jl): the length in the plane, and the slice that the ray is in
+@inline function plane_weight(::typeof(siddon_column), ray, x, y)
+  x0, x1 = voxel_interval(x, ray.px, ray.dx, ray.invx)
+  y0, y1 = voxel_interval(y, ray.py, ray.dy, ray.invy)
+  max(min(x1, y1) - max(x0, y0), zero(x))
+end
+@inline slice_weight(::typeof(siddon_column), z::T, height) where {T} = T(z - T(0.5) <= height < z + T(0.5))
+
 # The interval of alpha on which p + alpha d is in voxel i; empty or everything if d = 0
 @inline function voxel_interval(i::T, p, d, inv) where {T}
   lower, upper = i - T(0.5), i + T(0.5)
-  iszero(d) && return lower <= p < upper ? (zero(T), one(T)) : (one(T), zero(T))
+  iszero(d) && return lower <= p < upper ? (typemin(T), typemax(T)) : (one(T), zero(T))
   minmax((lower - p) * inv, (upper - p) * inv)
 end
 

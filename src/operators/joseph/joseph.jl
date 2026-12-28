@@ -57,7 +57,7 @@ z = adjoint(op) * y        # back projection
   Transactions on Medical Imaging 1(3), 192–196, 1982.
 """
 struct JosephProjector{T,G<:AbstractProjectionGeometry{T},B<:KA.Backend,I<:GridGeometry,L<:Union{Nothing,LaunchConfig},
-                       M<:ProjectorMasks,V<:VoxelGrid{T},C<:Union{Nothing,ColumnTables{T}},
+                       M<:ProjectorMasks,V<:VoxelGrid{T},C<:Union{Nothing,ColumnTables{T},LevelTables{T}},
                        D<:Union{Nothing,ImageBlocks},A<:Union{Nothing,AbstractVector{T}}} <: AbstractProjector{T,G}
   image::I
   grid::V
