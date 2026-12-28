@@ -1,8 +1,9 @@
-# Forward projection by blocks of layers, for the ray-driven projectors on GPUs. Rays that run together are fast if
-# they read voxels that are close in memory. The image is stored with x fastest: neighboring rays with the principal
-# axis y or z read neighbors along x, but those with the principal axis x read voxels of different rows. So these
-# rays read a copy of the image with x and y swapped. To keep it small, it has only a block of layers along x at
-# a time: all these rays are traced through the block, add their sums to the data, then the next block is copied.
+# Forward projection by blocks of layers, for Siddon's, Joseph's and the distance-driven method on GPUs. Rays that run
+# together are fast if they read voxels that are close in memory. The image is stored with x fastest: neighboring rays
+# with the principal axis y or z read neighbors along x, but those with the principal axis x read voxels of different
+# rows. So these rays read a copy of the image with x and y swapped. To keep it small, it has only a block of layers
+# along x at a time: all these rays are traced through the block, add their sums to the data, then the next block is
+# copied.
 #
 # In large images the other rays go through the image in blocks as well, along their own principal axis and without a
 # copy: rays that run shortly after each other then read the same part of the image, which fits into the cache.

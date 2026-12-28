@@ -85,5 +85,5 @@ nothing #hide
 # copies. The same blocks serve other ordered-subset methods, for example OS-EM for emission data,
 # which divides by the column sums of the block as well.
 #
-# If `op` holds a buffer (see [The buffer](@ref launch-buffer)), all blocks share it. Many subsets need no more
+# If `op` holds a buffer (see [How a Projection Runs](@ref)), all blocks share it. Many subsets need no more
 # memory than one projector, but `op` and its blocks must not be applied by several tasks at the same time.

@@ -110,7 +110,7 @@ nothing #hide
 #   additions; see
 #   [Back Projection by Voxels](@ref).
 # - In large images, the forward projection on GPUs goes through the image in blocks of layers, see
-#   [Forward projection by blocks](@ref launch-blocks).
+#   [Forward Projection by Blocks](@ref).
 # - How the rays are distributed over the threads of a GPU is not part of the method; see
 #   [Workgroups, Ray Order and Runs of Voxels](@ref).
 #

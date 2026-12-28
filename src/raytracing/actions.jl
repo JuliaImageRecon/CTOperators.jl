@@ -23,7 +23,7 @@ struct Scatter{A,T}
 end
 
 # The layers of the image that a ray visits in one launch. Normally all of them, in the memory order of the
-# image. The forward projection by blocks (operators/blocks.jl) launches the rays once per block of layers: a
+# image. The forward projection by blocks (operators/launch/blocks.jl) launches the rays once per block of layers: a
 # `LayerBlock` has the layers first:last along the principal axis of the ray, of an array with the strides
 # `strides` along x, y and z that starts `skipped` layers into the image. It is for the rays with the principal
 # axis x if `along_x`, else for all others.

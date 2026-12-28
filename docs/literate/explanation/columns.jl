@@ -112,7 +112,7 @@ nothing #hide
 # With several rays per cell (see [Use Several Rays per Cell](@ref)) it works when the points are the
 # same in every cell, as for `RegularPoints` and `Points`: the first rays of all cells then form
 # columns, as do the second rays, and so on. The projector back projects these sets of rays one after
-# the other into the same image and reuses the buffer described below, so more rays per cell need no
+# the other into the same image and reuses the buffer described in the next section, so more rays per cell need no
 # more memory. Jittered, random and Gaussian points differ from cell to cell, so the rays of a
 # detector column have different paths.
 #
@@ -124,7 +124,7 @@ nothing #hide
 # projectors have only one way: the distance-driven method goes by rays, the voxel-driven method by
 # voxels.
 #
-# ## The buffer
+# ## Weighting the data once
 #
 # Both methods calculate which fraction of a ray, from the source to the detector cell, belongs to a
 # voxel, and multiply it by the length of the whole ray. This length is the same for all voxels of the
@@ -141,9 +141,8 @@ nothing #hide
 # in `Float32`, one of 2048 × 2048 cells 268 MB. Small tables of the rays are added to this, but no
 # copy of the image.
 #
-# The buffer is allocated with the projector and reused by every back projection. The forward projection by
-# blocks uses the same one, and so do the subsets of the projector. Such a projector must not be applied by several
-# tasks at the same time; give every task its own. See [The buffer](@ref launch-buffer) for its size.
+# The buffer is allocated with the projector and reused by every back projection. The [Forward
+# Projection by Blocks](@ref) uses the same one. [How a Projection Runs](@ref) describes its size and who shares it.
 #
 # ## Configuration
 #

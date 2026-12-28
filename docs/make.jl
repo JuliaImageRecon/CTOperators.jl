@@ -77,6 +77,8 @@ makedocs(;
       ],
       "Operators" => [
         "Masks" => "generated/explanation/masks.md",
+        "How a Projection Runs" => "generated/explanation/running.md",
+        "Forward Projection by Blocks" => "generated/explanation/blocks.md",
         "Back Projection by Voxels" => "generated/explanation/columns.md",
         "Workgroups, Ray Order and Runs of Voxels" => "generated/explanation/launch.md",
       ],

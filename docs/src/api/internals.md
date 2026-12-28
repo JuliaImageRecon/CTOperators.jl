@@ -10,7 +10,8 @@ those that custom components use are declared `public`.
 
 ```@autodocs
 Modules = [CTOperators]
-Pages = ["operators/operators.jl", "operators/launch.jl", "operators/columns.jl", "operators/blocks.jl"]
+Pages = ["operators/operators.jl", "operators/launch/config.jl", "operators/launch/rayorder.jl",
+         "operators/launch/buffer.jl", "operators/launch/columns.jl", "operators/launch/blocks.jl"]
 Public = false
 ```
 

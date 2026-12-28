@@ -205,27 +205,32 @@ ray coordinates lose precision (see [Choose the Precision](@ref)).
 device_geometry(geometry, ::Type{T}, storage) where {T} = adapt(storage isa UnionAll ? storage{T} : storage, geometry)
 
 include("masks.jl")
-include("launch.jl")
-include("columns.jl")
-include("blocks.jl")
+# how the projections run: the options, the order of the rays, and the ways by blocks and by voxels
+include("launch/config.jl")
+include("launch/rayorder.jl")
+include("launch/buffer.jl")
+include("launch/columns.jl")
+include("launch/blocks.jl")
+# the projectors
 include("siddon/siddon.jl")
 include("joseph/joseph.jl")
 include("distancedriven/distancedriven.jl")
 
+# The projectors whose forward projection has one thread per ray or detector cell, all but the voxel-driven one, and
+# their launch (launch/rayorder.jl): on GPUs the tile `launch_tile(op)` for detector geometries, one tile per
+# workgroup; on the CPU and for ray lists data order. Each of them has a method of `launch_tile`: the tile chosen
+# for its geometry when it was built (`default_tile`).
+# (KA.GPU is no help: since KernelAbstractions 0.10 it is the same as KA.Backend, the CPU included)
+const RayProjector = Union{SiddonProjector,JosephProjector,DistanceDrivenProjector}
+launch_layout(op::RayProjector, geometry, backend) =
+  backend isa KA.CPU || !(geometry isa Union{AbstractDetectorGeometry,CellSampled}) ? () : launch_tile(op)
+launch_workgroupsize(::RayProjector, layout) = nothing
+launch_workgroupsize(::RayProjector, layout::Union{NTuple{2,Int},NTuple{3,Int}}) = prod(layout)
+
 # a copy made with `adapt` has its own buffer, so that each task can have one
-Adapt.adapt_structure(to, op::Union{SiddonProjector,JosephProjector,DistanceDrivenProjector}) =
+Adapt.adapt_structure(to, op::RayProjector) =
   similar_projector(op, adapt(to, projection_geometry(op)); buffer=nothing)
 
-# The launch of the ray-driven projectors (launch.jl): on GPUs the tile `launch_tile(op)` for detector
-# geometries, one tile per workgroup; on the CPU and for ray lists data order. Every ray-driven projector
-# has a method of `launch_tile`: the tile chosen for its geometry when it was built (`default_tile`).
-# (KA.GPU is no help: since KernelAbstractions 0.10 it is the same as KA.Backend, the CPU included)
-const RayDrivenProjector = Union{SiddonProjector,JosephProjector,DistanceDrivenProjector}
-launch_layout(op::RayDrivenProjector, geometry, backend) =
-  backend isa KA.CPU || !(geometry isa Union{AbstractDetectorGeometry,CellSampled}) ? () : launch_tile(op)
-launch_workgroupsize(::RayDrivenProjector, layout) = nothing
-launch_workgroupsize(::RayDrivenProjector, layout::Union{NTuple{2,Int},NTuple{3,Int}}) = prod(layout)
-
 include("voxeldriven/voxeldriven.jl")
-include("tune.jl")
+include("launch/tune.jl")
 include("sampled.jl")

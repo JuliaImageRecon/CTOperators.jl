@@ -17,8 +17,7 @@ the layer. Compared with [`SiddonProjector`](@ref):
 Works with every [`AbstractProjectionGeometry`](@ref). The back projection is the exact adjoint. On GPUs, for
 most cone beams whose detector columns run along `z` and images of several layers, it runs one thread per 16
 voxels instead of one per ray, which is faster (see [Back Projection by Voxels](@ref)). The forward
-projection of large images on GPUs goes by blocks of the image (see [Forward projection by blocks](@ref
-launch-blocks)). For both, the projector holds a buffer (`buffersize` of [`LaunchConfig`](@ref)); it must then not
+projection of large images on GPUs goes by blocks of the image (see [Forward Projection by Blocks](@ref)). For both, the projector holds a buffer (`buffersize` of [`LaunchConfig`](@ref)); it must then not
 be applied by several tasks at once.
 
 Outside the volume the image is zero; across the ray it fades to zero up to half a voxel beyond

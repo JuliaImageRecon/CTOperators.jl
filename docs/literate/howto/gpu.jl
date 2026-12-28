@@ -84,12 +84,12 @@
 #
 # ## Performance notes
 #
-# - The ray-driven projectors (Siddon, Joseph, distance-driven) run one thread per ray: their
+# - The projectors of Siddon, Joseph and the distance-driven method run one thread per data element: their
 #   forward projections need no atomic operations, their back projections add into the image from
 #   many rays at once with atomic additions. For many cone-beam scans, the back projections of
 #   Siddon's and Joseph's method run one thread per 16 voxels above each other (along `z`) instead,
 #   without atomic additions (see [Back Projection by Voxels](@ref)). The voxel-driven projector is
-#   the reverse of the ray-driven ones: one thread per voxel or run of voxels, atomic additions in
+#   the reverse: one thread per voxel or run of voxels, atomic additions in
 #   the forward projection, none in the back projection.
 # - The workgroup size and the layout of the work over the threads (the order in which threads take
 #   the rays, or the voxels per thread of the voxel-driven projector) can be tuned for a device with
@@ -98,9 +98,9 @@
 #   [Workgroups, Ray Order and Runs of Voxels](@ref).
 # - The memory of a projector is the geometry (a few numbers per view for detector geometries, two
 #   points per ray for ray lists) and the masks. On GPUs,
-#   the ray-driven projectors of many scans also hold a buffer, of 35 MB for 256³ and 138 MB for 512³ voxels
+#   they also hold for many scans a buffer, of 35 MB for 256³ and 138 MB for 512³ voxels
 #   in `Float32`; such a projector must not be applied by several tasks at once. See
-#   [The buffer](@ref launch-buffer) for its size and how to make it smaller.
+#   [How a Projection Runs](@ref) for its size and how to make it smaller.
 # - [Tune a Projector for Your Device](@ref) lets the projector measure which settings are fastest on your GPU.
 # - Creating a projector takes little time; for ordered subsets, create the projectors of all subsets once
 #   (see [Use Ordered Subsets and Normalizations](@ref)).

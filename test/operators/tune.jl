@@ -1,4 +1,4 @@
-# The choice of a LaunchConfig by measurement (operators/tune.jl). The times differ from run to run, so the tests do not
+# The choice of a LaunchConfig by measurement (operators/launch/tune.jl). The times differ from run to run, so the tests do not
 # depend on what is chosen.
 
 @testitem "tune: the choice" tags = [:operators] begin

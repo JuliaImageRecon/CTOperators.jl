@@ -1,8 +1,7 @@
 # # Workgroups, Ray Order and Runs of Voxels
 #
-# The ray-driven projectors ([`SiddonProjector`](@ref), [`JosephProjector`](@ref),
-# [`DistanceDrivenProjector`](@ref)) run one thread (a work-item in the terms of
-# KernelAbstractions.jl) per data element, which traces its ray; the [`VoxelDrivenProjector`](@ref)
+# [`SiddonProjector`](@ref), [`JosephProjector`](@ref) and [`DistanceDrivenProjector`](@ref) run one thread (a
+# work-item in the terms of KernelAbstractions.jl) per data element, which traces its ray; the [`VoxelDrivenProjector`](@ref)
 # runs one thread per voxel or run of voxels (see [Runs of voxels](@ref launch-runs)).
 # Threads are launched in workgroups, groups of threads that run together on the same part of the
 # device (thread blocks in CUDA; see the [terminology of
@@ -10,9 +9,8 @@
 # How large the workgroups are, and how the work is laid out over the threads, changes the speed;
 # the results stay the same up to rounding (see [Effect](@ref launch-effect)). These choices are not
 # part of [Siddon's Method](@ref) or [Joseph's Method](@ref). This page describes what CTOperators.jl
-# does by default and how to change it with a [`LaunchConfig`](@ref). It is about threads that take rays;
-# on GPUs, [`SiddonProjector`](@ref) and [`JosephProjector`](@ref) can also back project with threads that
-# take voxels, see [Back Projection by Voxels](@ref).
+# does by default and how to change it with a [`LaunchConfig`](@ref). For the other
+# choices a projector makes, see [How a Projection Runs](@ref).
 
 using CTOperators
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "launch_figures.jl")) #hide
@@ -68,9 +66,9 @@ nothing #hide
 #
 # ## [Effect](@id launch-effect)
 #
-# For the ray-driven projectors the forward projection gives identical results for every workgroup size and
-# layout. The back projection, and the forward projection [by blocks](@ref launch-blocks), give the same
-# results up to rounding, because the additions happen in a different order.
+# Where a thread takes a ray, the forward projection gives identical results for every workgroup size and
+# layout. Back projections give the same results up to rounding, because the additions into the image happen in
+# a different order.
 #
 # The speed depends on the device and the problem; measurements on an AMD Radeon RX 7900 XT are in
 # our [benchmarks](https://github.com/JuliaImageRecon/CTOperators.jl/blob/main/benchmark/README.md).
@@ -80,7 +78,7 @@ nothing #hide
 # Without the keyword `launch` (or with `LaunchConfig()`), a projector uses the defaults of the
 # device it is on:
 #
-# - ray-driven projectors on GPUs: tiles of 64 rays, one tile per workgroup. The projector chooses
+# - one thread per ray, on GPUs: tiles of 64 rays, one tile per workgroup. The projector chooses
 #   their shape from the geometry when it is created:
 #   - every detector row stays at one height during the scan (circular cone-beam and fan-beam scans,
 #     and parallel beams perpendicular to the axis, all about the `z` axis): 8 cells of a row in 8
@@ -94,7 +92,7 @@ nothing #hide
 #   one row (column) has more cells instead, and a single view takes `(8, 8, 1)`. If neither rows nor
 #   columns keep their height, tiles of a few cells in all three directions, `(4, 4, 4)`, can be
 #   faster, e.g. for laminography;
-# - ray-driven projectors on the CPU: data order, and the workgroup size KernelAbstractions.jl
+# - one thread per ray, on the CPU: data order, and the workgroup size KernelAbstractions.jl
 #   chooses;
 # - the voxel-driven projector: see [Runs of voxels](@ref launch-runs).
 #
@@ -112,7 +110,7 @@ nothing #hide
 # op = JosephProjector(image, geometry; storage=CuArray, launch)
 # ```
 #
-# The `layout` says how the work is laid out over the threads; for the ray-driven projectors it is
+# The `layout` says how the work is laid out over the threads; for threads that take rays it is
 # the tile, `(tu, tv, tk)` for `tu × tv` cells in `tk` views or `(tu, tv)` for one view, and
 # `layout=()` is data order. Tiles of several views of one row, `(tu, 1, tk)`, or of one column,
 # `(1, tv, tk)`, take all views of a row (column) before the next one; other tiles go view by view. A
@@ -141,73 +139,8 @@ nothing #hide
 # ```
 #
 # If the back projection goes by voxels, as for most cone beams on GPUs, only `workgroupsize` changes
-# its time; compare `backprojection=:rays` and `:voxels` there.
-#
-# ## [Forward projection by blocks](@id launch-blocks)
-#
-# Neighboring rays that run mainly along `y` read voxels next to each other along `x`, which are next to
-# each other in memory. Rays that run mainly along `x` read voxels next to each other along `y`, which
-# are a whole row apart. In a scan around the object, about half of the rays are of this kind, so another
-# memory order of the image would only make the other half slow.
-#
-# On GPUs, the ray-driven projectors can therefore project large images in blocks:
-#
-# - For the rays along `x`, a block of 128 layers of the image along `x` is copied with `x` and `y`
-#   swapped. These rays are traced through the block and add their sums to the data. Then the next block
-#   follows.
-# - The other rays go through the image itself in blocks of 128 layers along `y` (or `z`). Rays that run
-#   shortly after each other then read the same part of the image, which is still in the cache of the GPU.
-#
-# Blocks end between two layers of voxels, so the weights do not change, and it works for every geometry.
-# Every block is a launch of its own, which takes time as well. With the default, `forwardprojection=:auto`,
-# blocks are used on GPUs where they were faster in our benchmarks: for images with at least 256 voxels along
-# `x` or `y`, if the rays cross at least 24 slices, as in most cone beams and helical scans. Rays of parallel
-# beams stay in one slice, which fits into the cache; there, only Joseph's method takes blocks, for slices of
-# 512² voxels or more. `:rays` and `:blocks` choose one way for every image, also on the CPU.
-#
-# [RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl) uses a swapped copy of the whole image and also
-# follows the rays in bands.
-#
-# ## [The buffer](@id launch-buffer)
-#
-# The copy of a block needs memory, and so does the [back projection by voxels](@ref "Back Projection by
-# Voxels"), for the weighted data of some views. A projector never does both at once, so it holds one buffer
-# for the two, allocated when it is created. A projector that does neither, such as every projector on the
-# CPU by default, has none.
-#
-# By default the buffer has room for 128 layers of the image or 16 views of the data, whichever is larger.
-# `op.buffer` is the buffer, and `sizeof(op.buffer)` its size. In `Float32`, for cone beams:
-#
-# | image | detector | buffer | decided by |
-# |---|---|---|---|
-# | 128³ (no blocks) | 128² | 1 MB | 16 views |
-# | 256³ | 256² | 35 MB | 128 layers |
-# | 512³ | 512² | 138 MB | 128 layers |
-# | 512³ | 2048² | 268 MB | 16 views |
-# | 1024³ | 1024² | 551 MB | 128 layers |
-#
-# The option `buffersize` of [`LaunchConfig`](@ref) sets another size, in bytes. A block then has as many
-# layers, and a batch as many views, as fit into it, at least one:
-#
-# ```julia
-# launch = LaunchConfig(; buffersize=64 * 2^20)       # 64 MiB
-# op = JosephProjector(image, geometry; storage=CuArray, launch)
-# ```
-#
-# - The number of views hardly changes the time of the back projection. For the forward projection, 128 layers
-#   were at or near the best in our benchmarks, also for large images. So the main reason to set `buffersize` is
-#   to save memory.
-# - Leave room for at least 64 layers, `(64 + 3) * (ny + 3) * nz * sizeof(T)` bytes for an image of
-#   `nx × ny × nz` voxels and the element type `T`: this took up to 20 % longer than 128 layers. With much fewer,
-#   blocks can take longer than whole rays; choose `forwardprojection=:rays` then.
-# - Projectors made with [`subset`](@ref) or [`subset_blocks`](@ref) share the buffer of the projector they come
-#   from, so many subsets need no more memory than one projector.
-# - A projector with a buffer must not be applied by several tasks at the same time, and neither must projectors
-#   that share one. `adapt` gives a copy with its own buffer.
-#
-# The rules and sizes were measured on one GPU, an AMD Radeon RX 7900 XT (see `benchmark/README.md` of the
-# repository). On other devices they are a starting point; [Tune a Projector for Your Device](@ref) shows how to measure
-# what is fastest on yours.
+# its time. The choice between rays and voxels, and between whole rays and blocks, can be measured with
+# [`CTOperators.tune`](@ref).
 #
 # ## [Runs of voxels](@id launch-runs)
 #
@@ -233,7 +166,7 @@ nothing #hide
 # op = VoxelDrivenProjector(image, geometry; launch)
 # ```
 #
-# A layout of another length gives an `ArgumentError`, as does a run for a ray-driven projector:
+# A layout of another length gives an `ArgumentError`, as does a run for a projector whose threads take rays:
 #
 # ```julia
 # JosephProjector(image, geometry; launch)    # ArgumentError: the layout must be (), (tu, tv) or (tu, tv, tk)

@@ -1,4 +1,4 @@
-# The forward projection by blocks (operators/blocks.jl) against the one over whole rays
+# The forward projection by blocks (operators/launch/blocks.jl) against the one over whole rays
 
 @testsnippet Blocks begin
   using LinearAlgebra, Random, Adapt

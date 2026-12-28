@@ -1,4 +1,4 @@
-# The back projection by voxels (operators/columns.jl and columns.jl of Siddon and Joseph) against the one by rays
+# The back projection by voxels (operators/launch/columns.jl and columns.jl of Siddon and Joseph) against the one by rays
 
 @testsnippet Columns begin
   using LinearAlgebra, Random, Adapt

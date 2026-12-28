@@ -8,8 +8,9 @@ The fastest of a few [`LaunchConfig`](@ref)s for the projector type `P` (e.g. `J
 forward and back projections for this `image` and `geometry`. `kwargs` are the keywords of the projector
 (`storage`, `eltype`, masks, …).
 
-* Ray-driven projectors: `forwardprojection` `:rays` against `:blocks` of 64, 128 and 256 layers (`buffersize`), and for
-  Siddon's and Joseph's methods `backprojection` `:rays` against `:voxels` where the geometry allows it.
+* [`SiddonProjector`](@ref), [`JosephProjector`](@ref) and [`DistanceDrivenProjector`](@ref): `forwardprojection`
+  `:rays` against `:blocks` of 64, 128 and 256 layers (`buffersize`), and for the first two `backprojection` `:rays`
+  against `:voxels` where the geometry allows it.
 * [`VoxelDrivenProjector`](@ref): the `layout`, runs of 1 to 16 voxels.
 * `maxbuffer`: the largest `buffersize` in bytes to consider, `nothing` for no limit.
 
@@ -54,7 +55,7 @@ function tune_projector(project, op::VoxelDrivenProjector, maxbuffer)
   end
 end
 
-function tune_projector(project, op::Union{SiddonProjector,JosephProjector,DistanceDrivenProjector}, maxbuffer)
+function tune_projector(project, op::RayProjector, maxbuffer)
   x, y = tuning_arrays(op)
   nx, ny, nz = size(op.grid)
   layer = (ny + 3) * nz * sizeof(eltype(op))

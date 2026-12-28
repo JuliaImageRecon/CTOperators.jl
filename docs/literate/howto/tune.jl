@@ -2,7 +2,7 @@
 #
 # How fast a projection runs depends on how the work is laid out: whether the rays go through the image in blocks, how
 # large the buffer for them is, whether the back projection goes by rays or by voxels. The projectors choose with
-# fixed rules, which were measured on one GPU (see [Workgroups, Ray Order and Runs of Voxels](@ref)). None of
+# fixed rules, which were measured on one GPU (see [How a Projection Runs](@ref)). None of
 # this changes the result, except for rounding.
 #
 # Tuning is worth it for many projections of the same kind: an iterative reconstruction, or many scans with the same
@@ -52,6 +52,5 @@ op.launch === launch
 #
 # ## Set the options yourself
 #
-# To save memory without a measurement, set `buffersize` of [`LaunchConfig`](@ref); [The buffer](@ref
-# launch-buffer) says how much is useful. The number of threads per workgroup and, for the ray-driven projectors, the
+# To save memory without a measurement, set `buffersize` of [`LaunchConfig`](@ref); [How a Projection Runs](@ref) says how much is useful. The number of threads per workgroup and the
 # order of the rays are not measured by `tune`; the script `benchmark/tune_launch.jl` of the repository compares them.
