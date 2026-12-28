@@ -294,8 +294,23 @@ half the buffer, takes at most 3 % longer for the 256³ volumes and up to 30 % l
 | 2D fan beam, 1024², 720 views | 20.0 ms | 28.3 ms | 28.1 ms | 22.8 ms |
 
 The fan beams of the table have a flat detector. With a curved one, Joseph's method takes 4.7 ms by rays and
-4.3 ms by voxels for 512², and 28.1 ms by rays and 36.3 ms by voxels for 1024². Since neither way is faster in
-all cases, images of one layer take `:rays` by default. On the CPU (6 threads) Joseph's `:voxels` is faster
+4.3 ms by voxels for 512², and 28.1 ms by rays and 36.3 ms by voxels for 1024². These fan beams were measured with the
+way for cone beams. The way for level rays (`launch/level.jl`), which parallel beams and images of one layer take now,
+2026-12-28, CTOperators 0.6.0 with this change, minimum time, 64 views per batch for one layer, else 16:
+
+| problem | Siddon `:rays` | Siddon `:voxels` | Joseph `:rays` | Joseph `:voxels` |
+|---|---|---|---|---|
+| parallel128 | 9.0 ms | 1.8 ms | 27.3 ms | 1.8 ms |
+| parallel256 | 165 ms | 15.5 ms | 479 ms | 16.7 ms |
+| parallel beam, 256² × 8, 360 views | 5.3 ms | 1.4 ms | 15.0 ms | 1.5 ms |
+| 2D parallel beam, 128², 180 views | 0.17 ms | 0.22 ms | 0.19 ms | 0.21 ms |
+| 2D parallel beam, 256², 360 views | 0.89 ms | 0.69 ms | 1.7 ms | 0.67 ms |
+| 2D parallel beam, 512², 360 views | 2.5 ms | 1.9 ms | 3.9 ms | 1.8 ms |
+| 2D parallel beam, 1024², 720 views | 15.6 ms | 14.1 ms | 26.5 ms | 13.3 ms |
+| 2D parallel beam, 2048², 720 views | 73.2 ms | 54.2 ms | 107.5 ms | 51.4 ms |
+| 2D fan beam, 1024², 720 views | 19.9 ms | 14.3 ms | 28.0 ms | 13.1 ms |
+
+On the CPU (6 threads) Joseph's `:voxels` is faster
 for a cone beam (64³ volume, 90 views: 27 ms against 61 ms), about equal for a helix (27 against 23 ms) and
 slower for a 2D fan beam (76 against 22 ms), so the default there is `:rays`, too.
 

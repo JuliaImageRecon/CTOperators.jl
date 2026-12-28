@@ -62,11 +62,11 @@ end
 end
 
 # The geometries of one ray per cell that a back projection by voxels sums over
-column_samples(g::Union{ConeBeam,ArcConeBeam}) = (g,)
+column_samples(g::Union{ConeBeam,ArcConeBeam,ParallelBeam}) = (g,)
 column_samples(g::CellSampled) = [ColumnSample(g, k) for k in 1:nsubrays(g)]
 
 # the weight of the rays of a sample, normalized over the rays of a cell as in `trace_element`
-@inline sample_weight(g::Union{ConeBeam,ArcConeBeam}, view, ::Type{T}) where {T} = one(T)
+@inline sample_weight(g::Union{ConeBeam,ArcConeBeam,ParallelBeam}, view, ::Type{T}) where {T} = one(T)
 @inline function sample_weight(s::ColumnSample, view, ::Type{T}) where {T}
   cell = (1, 1, view, full_view(s.cells.views, view))
   total = zero(T)
@@ -78,7 +78,8 @@ end
 
 # the heights of the source and of a step of one row, in a geometry with detector columns along z
 @inline source_height(g::Union{ConeBeam,ArcConeBeam}, view) = @inbounds g.source[3, view]
-@inline row_height(g::Union{ConeBeam,ArcConeBeam}, view) = @inbounds g.v[3, view]
+@inline source_height(g::ParallelBeam, view) = @inbounds g.center[3, view]
+@inline row_height(g::Union{ConeBeam,ArcConeBeam,ParallelBeam}, view) = @inbounds g.v[3, view]
 @inline source_height(s::ColumnSample, view) = source_height(s.cells.geometry, view)
 @inline row_height(s::ColumnSample, view) = row_height(s.cells.geometry, view)
 
@@ -114,19 +115,22 @@ buffer_length(tables::ColumnTables) = prod(tables.dims)
 # The tables of a projector for the back projection by voxels, or `nothing` if it back projects
 # by rays: by the option `backprojection` of `launch`, the device and the geometry. `within` is the distance
 # in voxels within which the method gives weight to a ray, at most 1. In images of one layer a thread has only
-# one voxel per path, and which way is faster depends on the method, the detector and the size
-# (benchmark/README.md); :auto takes rays there.
+# one voxel per path, so :auto takes voxels there only for level rays (benchmark/README.md).
 function column_tables(launch, name, geometry, grid; within=1)
   config = isnothing(launch) ? LaunchConfig() : launch
   on_cpu = KA.get_backend(storage_array(geometry)) isa KA.CPU
   config.backprojection === :rays && return nothing
-  config.backprojection === :auto && (on_cpu || grid.dims[3] == 1) && return nothing
+  auto = config.backprojection === :auto
+  auto && on_cpu && return nothing
   reach = column_reach(geometry, grid)
-  isnothing(reach) || return ColumnTables(geometry, within * reach, launch)
-  config.backprojection === :auto ||
-    throw(ArgumentError("$name: backprojection=:voxels needs a ConeBeam or ArcConeBeam with detector columns " *
-                        "along z, the image between source and detector, rays that run mostly across z, and the " *
-                        "same points in every cell"))
+  if !isnothing(reach)
+    level_rays(geometry, grid) && return LevelTables(geometry, grid, within * reach, launch)
+    return auto && grid.dims[3] == 1 ? nothing : ColumnTables(geometry, within * reach, launch)
+  end
+  auto ||
+    throw(ArgumentError("$name: backprojection=:voxels needs a ParallelBeam with rays perpendicular to z, or a " *
+                        "ConeBeam or ArcConeBeam with the image between source and detector and rays that run " *
+                        "mostly across z; and detector columns along z, and the same points in every cell"))
   nothing
 end
 
@@ -136,13 +140,14 @@ end
 Whether the back projection by voxels works for `geometry` and the image `grid`, and how far around a
 voxel it has to look: the rays that pass a point `p` of the image within one voxel along `x` or `y`
 have detector positions within `reach * magnification` cells of the projection of `p`
-([`CTOperators.project_point`](@ref)). `nothing` if it does not work. It needs a [`ConeBeam`](@ref) or
-[`ArcConeBeam`](@ref), also with several rays per cell at points that are the same in all cells of a view
-([`CTOperators.varies_per_cell`](@ref)), and, in every view,
+([`CTOperators.project_point`](@ref)). `nothing` if it does not work. It needs a [`ConeBeam`](@ref),
+[`ArcConeBeam`](@ref) or [`ParallelBeam`](@ref), also with several rays per cell at points that are the same in all
+cells of a view ([`CTOperators.varies_per_cell`](@ref)), and, in every view, detector columns along `z` and rows
+perpendicular to `z`, up to the rounding of the voxel coordinates. The rays of a parallel beam must be perpendicular
+to `z`, too. For the others,
 
-* detector columns along `z` and rows perpendicular to `z`, up to the rounding of the voxel coordinates,
-* the image between the source and the detector, more than two voxels away from the source,
-* rays that advance at least as many voxels along `x` or `y` as along `z`.
+* the image lies between the source and the detector, more than two voxels away from the source,
+* the rays advance at least as many voxels along `x` or `y` as along `z`.
 """
 column_reach(geometry, grid::VoxelGrid; margin=0.0) = nothing
 
@@ -167,6 +172,23 @@ function column_reach(geometry::Union{ConeBeam{T},ArcConeBeam{T}}, grid::VoxelGr
     r = view_reach(g, k, corners, voxel, deltas, tolerance, margin)
     isnothing(r) && return nothing
     reach = max(reach, r)
+  end
+  reach
+end
+
+function column_reach(geometry::ParallelBeam{T}, grid::VoxelGrid; margin=0.0) where {T}
+  g = adapt(Array{Float64}, geometry)
+  deltas = abs.(Float64.(grid.deltas))
+  voxel, tolerance = max(deltas[1], deltas[2]), eps(T) * maximum(grid.dims)
+  extent = hypot(grid.dims[1] * deltas[1], grid.dims[2] * deltas[2])
+  reach = 0.0
+  for k in 1:nviews(g)
+    e, u, v = column(g.direction, k), column(g.u, k), column(g.v, k)
+    upright = g.nv == 1 || (max(abs(v[1]) / deltas[1], abs(v[2]) / deltas[2]) * g.nv <= tolerance && !iszero(v[3]))
+    level = abs(u[3]) / deltas[3] * g.nu <= tolerance && abs(e[3]) / norm(e) * extent / deltas[3] <= tolerance
+    across = abs(u[1] * e[2] - u[2] * e[1]) / norm(e)            # the distance of neighboring columns of rays
+    upright && level && across > 0 || return nothing
+    reach = max(reach, 1.05 * voxel / across)
   end
   reach
 end
@@ -217,10 +239,14 @@ obliqueness(g::ConeBeam, k, source, detector, margin) =
   s, d = column_ray(grid, g, iu, first + unsafe_trunc(Int32, level) * step, k0 + a)
   columns[iu, a] = ColumnRays(d[1], d[2], inverse(d[1]), inverse(d[2]), d[3], level)
   if iu == 1
-    p = to_index(grid, s)
+    p = map(off_upper_face, to_index(grid, s), SVector(grid.dims))
     views[a] = ViewRays(p[1], p[2], p[3], abs(dv), first, step)
   end
 end
+
+# A ray along the upper face of the image belongs to the last voxel, as in the forward projection: its coordinate
+# p = n + 1/2 is moved into this voxel by rounding.
+@inline off_upper_face(p::T, n) where {T} = p == T(n) + T(0.5) ? prevfloat(p) : p
 
 # the source and the direction in voxel coordinates of the ray to the data row `row` (0-based)
 @inline function column_ray(grid::VoxelGrid{T}, g, iu, row, k) where {T}
@@ -238,22 +264,27 @@ end
   weighted[iu, iv, a] = is_masked(raymask, i) ? zero(T) : T(y[i]) * norm(b - s) * sample_weight(g, k0 + a, T)
 end
 
+# launch(kernel, workgroupsize): the kernel with this workgroup size, or with the one of the configuration, if given
+function column_launcher(op)
+  backend = KA.get_backend(op)
+  given = isnothing(op.launch) ? nothing : op.launch.workgroupsize
+  small = backend isa KA.CPU || KA.KernelInterface.max_work_group_size(backend) < 64
+  (kernel, wg) -> isnothing(given) ? (small ? kernel(backend) : kernel(backend, wg)) : kernel(backend, given)
+end
+
 # The back projection by voxels, for the voxels of the bounding box of the image mask.
 # `add_column(acc, rays, column, x, y, z, data)` is the method: it adds to `acc` what the K voxels (x, y, z),
 # (x, y, z + 1), ... get from the rays of one detector column, except for the lengths of the rays, which are
 # in the data (a `ColumnData`).
 function gather_columns!(add_column, x, op, y, tables::ColumnTables)
   g = projection_geometry(op)
-  backend = KA.get_backend(op)
   nrays(g) == 0 && return x
   first, n = voxel_box(op.grid)
   K = n[3] == 1 ? 1 : 16                           # voxels per thread
   range = (Int(n[1]), Int(n[2]), cld(Int(n[3]), K))
   prod(range) == 0 && return x
   image = reshape(x, Int.(op.grid.dims))
-  given = isnothing(op.launch) ? nothing : op.launch.workgroupsize
-  small = backend isa KA.CPU || KA.KernelInterface.max_work_group_size(backend) < 64
-  launch(k, wg) = isnothing(given) ? (small ? k(backend) : k(backend, wg)) : k(backend, given)
+  launch = column_launcher(op)
   tabulate!, weight! = launch(column_rays_kernel!, 64), launch(weighted_data_kernel!, 64)
   gather! = launch(gather_columns_kernel!, (8, 8, 1))
   (; columns, views, reach) = tables

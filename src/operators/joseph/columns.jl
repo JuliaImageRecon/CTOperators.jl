@@ -10,12 +10,7 @@
 # The weights are those of kernels.jl: both back projections agree up to rounding.
 
 @inline function joseph_column(acc::NTuple{K,T}, rays, column, x::T, y, z, data) where {K,T}
-  # the center plane of the layer of the voxels along the principal axis (ties: x, as principal_axis)
-  along_x = abs(column.dx) >= abs(column.dy)
-  inv = ifelse(along_x, column.invx, column.invy)
-  alpha = ifelse(along_x, x - rays.px, y - rays.py) * inv
-  distance = ifelse(along_x, muladd(alpha, column.dy, rays.py) - y, muladd(alpha, column.dx, rays.px) - x)
-  weight = (one(T) - abs(distance)) * abs(inv)
+  weight, alpha = joseph_plane(rays.px, rays.py, column, x, y)
   weight > 0 || return acc
   # the row index at which the rays are at height h: t(h) = level + ((h - pz) / alpha - dz) / dv
   spacing = alpha * rays.dv                        # of the rows, in voxels
@@ -28,6 +23,20 @@
   shares = ntuple(m -> split_rows(data, borders[m], borders[m+1], spacing), Val(K + 1))
   ntuple(m -> muladd(weight, shares[m][2] + shares[m+1][1], acc[m]), Val(K))
 end
+
+# The weight of voxel (x, y) in the plane, negative if the ray does not pass it, and alpha where the ray meets the center
+# plane of the layer of the voxel along the principal axis (ties: x, as principal_axis)
+@inline function joseph_plane(px, py, d, x::T, y) where {T}
+  along_x = abs(d.dx) >= abs(d.dy)
+  inv = ifelse(along_x, d.invx, d.invy)
+  alpha = ifelse(along_x, x - px, y - py) * inv
+  distance = ifelse(along_x, muladd(alpha, d.dy, py) - y, muladd(alpha, d.dx, px) - x)
+  (one(T) - abs(distance)) * abs(inv), alpha
+end
+
+# The weights for level rays (launch/level.jl)
+@inline plane_weight(::typeof(joseph_column), ray, x, y) = joseph_plane(ray.px, ray.py, ray, x, y)[1]
+@inline slice_weight(::typeof(joseph_column), z::T, height) where {T} = one(T) - abs(z - height)
 
 # The rows between two voxel centers, at the row indices t and tnext: the sums for the lower and the upper voxel
 @inline function split_rows(data, t::T, tnext, spacing) where {T}

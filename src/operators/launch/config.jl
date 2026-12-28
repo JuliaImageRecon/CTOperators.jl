@@ -34,12 +34,12 @@ device. Pass it to a projector with the keyword `launch`.
 * `backprojection`: how [`SiddonProjector`](@ref) and [`JosephProjector`](@ref) back project. `:rays` runs one
   thread per ray, which adds to the voxels with atomic operations, for every geometry. `:voxels` runs one
   thread per 16 voxels along `z`, which collects the rays that pass them, without atomic operations; it needs
-  a cone beam whose detector columns run along `z`, with one ray per cell or points that are the same in every
-  cell, and the further conditions of [`CTOperators.column_reach`](@ref), and gives an `ArgumentError` for
-  other geometries. `:auto` takes `:voxels` on GPUs for the geometries that allow it, but `:rays` for images
-  of one layer and in all other cases. The results are the same up to rounding. The other projectors have only
-  one way and accept `:auto` and their own (`:voxels` for [`VoxelDrivenProjector`](@ref), `:rays` for the
-  rest). See [Back Projection by Voxels](@ref).
+  a cone beam, or a parallel beam perpendicular to `z`, whose detector columns run along `z`, with one ray per cell
+  or points that are the same in every cell, and the further conditions of [`CTOperators.column_reach`](@ref), and
+  gives an `ArgumentError` for other geometries. `:auto` takes `:voxels` on GPUs for the geometries that allow it
+  (for images of one layer only if the rays lie in the layer), and `:rays` in all other cases. The results are
+  the same up to rounding. The other projectors have only one way and accept `:auto` and their own (`:voxels` for
+  [`VoxelDrivenProjector`](@ref), `:rays` for the rest). See [Back Projection by Voxels](@ref).
 * `forwardprojection`: how [`SiddonProjector`](@ref), [`JosephProjector`](@ref) and
   [`DistanceDrivenProjector`](@ref) project. `:rays` traces every ray through the whole image at once. `:blocks`
   takes the image in blocks of layers, and the rays that run mainly along `x` read a copy of the block with `x` and

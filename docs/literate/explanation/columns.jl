@@ -95,16 +95,29 @@ nothing #hide
 # [Voxel-Driven Method](@ref) also projects the voxels onto the detector, but it is a method of its own
 # with other weights: it interpolates the data at the projected voxel center.
 #
+# ## Level rays
+#
+# In a parallel beam perpendicular to the `z` axis, and in the fan beam of a 2D image, a ray has the same height along
+# its whole path. Its weight is then a product of two numbers: one that depends on the height, for the slice, and one
+# from the path seen from above, for the voxel in the slice. The projector uses this to separate the two:
+#
+# 1. For each view and detector column, combine the detector rows to the slices of the image.
+# 2. For each stack of 16 voxels, find the detector columns that pass it. All its voxels have the same weight from
+#    above, so the thread calculates it once and multiplies it by 16 neighboring values.
+#
+# The second step no longer searches for the rows of a voxel, which makes it three to four times faster than for a cone
+# beam. It is also the default on GPUs for images of a single slice.
+#
 # The idea to back project cone beams column by column over the voxels is from
 # [RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl); the implementation here is our own.
 #
 # ## When it applies
 #
 # The projector checks its geometry when it is created. The back projection by voxels
-# needs a [`ConeBeam`](@ref) or [`ArcConeBeam`](@ref), on any trajectory (circular, helical, …), and
-# in every view
+# needs a [`ConeBeam`](@ref) or [`ArcConeBeam`](@ref), on any trajectory (circular, helical, …), or a
+# [`ParallelBeam`](@ref), and in every view detector columns along `z` and rows perpendicular to `z`. The rays of a
+# parallel beam must be perpendicular to `z`, too. A cone beam needs
 #
-# - detector columns along `z` and rows perpendicular to `z`;
 # - the image, or the bounding box of its mask, between the source and the detector and more than two
 #   voxels away from the source;
 # - rays that cross more voxels along `x` or `y` than along `z`.
@@ -116,10 +129,10 @@ nothing #hide
 # more memory. Jittered, random and Gaussian points differ from cell to cell, so the rays of a
 # detector column have different paths.
 #
-# All other cases are back projected by rays: tilted detectors, parallel beams, points that differ
+# All other cases are back projected by rays: tilted detectors, points that differ
 # from cell to cell, a curved detector sampled with one projector per sample (see
-# [Sampling the Detector Cells](@ref)) and a [`RayList`](@ref). By default, so are 2D images and
-# volumes with a single `z` slice, where there is no stack to share the work, and everything on the
+# [Sampling the Detector Cells](@ref)) and a [`RayList`](@ref). By default, so are images of a single
+# slice whose rays are not level, where there is no stack to share the work, and everything on the
 # CPU, where atomic operations cost less; there, the faster way depends on the problem. The other
 # projectors have only one way: the distance-driven method goes by rays, the voxel-driven method by
 # voxels.
@@ -138,8 +151,9 @@ nothing #hide
 # has nothing to do with the 16 voxels per thread, a fixed number): the projector fills
 # the buffer with the weighted data of one batch, back projects it, and continues with the next. So
 # its size depends on the detector, not on the number of views. A batch of 256 × 256 cells takes 4 MB
-# in `Float32`, one of 2048 × 2048 cells 268 MB. Small tables of the rays are added to this, but no
-# copy of the image.
+# in `Float32`, one of 2048 × 2048 cells 268 MB. For level rays it holds the slices of the image instead of the
+# detector rows, and for an image of a single slice 64 views, which take 0.5 MB for 2048 cells.
+# Small tables of the rays are added to this, but no copy of the image.
 #
 # The buffer is allocated with the projector and reused by every back projection. The [Forward
 # Projection by Blocks](@ref) uses the same one. [How a Projection Runs](@ref) describes its size and who shares it.
@@ -162,6 +176,7 @@ x_rays, x_voxels = adjoint(by_rays) * y, adjoint(by_voxels) * y
 maximum(abs, x_rays - x_voxels) / maximum(x_rays)
 
 # On an AMD Radeon RX 7900 XT, the back projection of a circular cone beam into 256³ voxels takes a
-# third of the time by voxels with Siddon's method, and about a ninth with Joseph's. More
+# third of the time by voxels with Siddon's method, and about a ninth with Joseph's. For a parallel beam it is
+# a tenth and a 28th. More
 # measurements are in our
 # [benchmarks](https://github.com/JuliaImageRecon/CTOperators.jl/blob/main/benchmark/README.md).

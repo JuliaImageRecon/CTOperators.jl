@@ -210,6 +210,7 @@ include("launch/config.jl")
 include("launch/rayorder.jl")
 include("launch/buffer.jl")
 include("launch/columns.jl")
+include("launch/level.jl")
 include("launch/blocks.jl")
 # the projectors
 include("siddon/siddon.jl")
