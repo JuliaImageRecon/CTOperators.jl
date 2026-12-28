@@ -68,9 +68,9 @@ nothing #hide
 #
 # ## [Effect](@id launch-effect)
 #
-# For the ray-driven projectors the forward projection gives identical results in every
-# configuration. The back projection gives the same results up to rounding, because the additions
-# into the image happen in a different order.
+# For the ray-driven projectors the forward projection gives identical results for every workgroup size and
+# layout. The back projection, and the forward projection [by blocks](@ref launch-blocks), give the same
+# results up to rounding, because the additions happen in a different order.
 #
 # The speed depends on the device and the problem; measurements on an AMD Radeon RX 7900 XT are in
 # our [benchmarks](https://github.com/JuliaImageRecon/CTOperators.jl/blob/main/benchmark/README.md).
@@ -104,7 +104,7 @@ nothing #hide
 # To choose the settings yourself, pass a [`LaunchConfig`](@ref) with the keyword `launch`. Projectors
 # made from the projector with `subset` or `adapt` keep it. The settings apply to the forward and the
 # back projection, on any device, with one exception: the `layout` has no effect on a [back projection
-# by voxels](@ref "Back Projection by Voxels"), which has the options `backprojection` and `viewbatch`
+# by voxels](@ref "Back Projection by Voxels"), which has the option `backprojection`
 # described there, and workgroups of 8 × 8 threads on GPUs:
 #
 # ```julia
@@ -142,6 +142,71 @@ nothing #hide
 #
 # If the back projection goes by voxels, as for most cone beams on GPUs, only `workgroupsize` changes
 # its time; compare `backprojection=:rays` and `:voxels` there.
+#
+# ## [Forward projection by blocks](@id launch-blocks)
+#
+# Neighboring rays that run mainly along `y` read voxels next to each other along `x`, which are next to
+# each other in memory. Rays that run mainly along `x` read voxels next to each other along `y`, which
+# are a whole row apart. In a scan around the object, about half of the rays are of this kind, so another
+# memory order of the image would only make the other half slow.
+#
+# On GPUs, the ray-driven projectors can therefore project large images in blocks:
+#
+# - For the rays along `x`, a block of 128 layers of the image along `x` is copied with `x` and `y`
+#   swapped. These rays are traced through the block and add their sums to the data. Then the next block
+#   follows.
+# - The other rays go through the image itself in blocks of 128 layers along `y` (or `z`). Rays that run
+#   shortly after each other then read the same part of the image, which is still in the cache of the GPU.
+#
+# Blocks end between two layers of voxels, so the weights do not change, and it works for every geometry.
+# Every block is a launch of its own, which takes time as well. With the default, `forwardprojection=:auto`,
+# blocks are used on GPUs where they were faster in our benchmarks: for images with at least 256 voxels along
+# `x` or `y`, if the rays cross at least 24 slices, as in most cone beams and helical scans. Rays of parallel
+# beams stay in one slice, which fits into the cache; there, only Joseph's method takes blocks, for slices of
+# 512² voxels or more. `:rays` and `:blocks` choose one way for every image, also on the CPU.
+#
+# [RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl) uses a swapped copy of the whole image and also
+# follows the rays in bands.
+#
+# ## [The buffer](@id launch-buffer)
+#
+# The copy of a block needs memory, and so does the [back projection by voxels](@ref "Back Projection by
+# Voxels"), for the weighted data of some views. A projector never does both at once, so it holds one buffer
+# for the two, allocated when it is created. A projector that does neither, such as every projector on the
+# CPU by default, has none.
+#
+# By default the buffer has room for 128 layers of the image or 16 views of the data, whichever is larger.
+# `op.buffer` is the buffer, and `sizeof(op.buffer)` its size. In `Float32`, for cone beams:
+#
+# | image | detector | buffer | decided by |
+# |---|---|---|---|
+# | 128³ (no blocks) | 128² | 1 MB | 16 views |
+# | 256³ | 256² | 35 MB | 128 layers |
+# | 512³ | 512² | 138 MB | 128 layers |
+# | 512³ | 2048² | 268 MB | 16 views |
+# | 1024³ | 1024² | 551 MB | 128 layers |
+#
+# The option `buffersize` of [`LaunchConfig`](@ref) sets another size, in bytes. A block then has as many
+# layers, and a batch as many views, as fit into it, at least one:
+#
+# ```julia
+# launch = LaunchConfig(; buffersize=64 * 2^20)       # 64 MiB
+# op = JosephProjector(image, geometry; storage=CuArray, launch)
+# ```
+#
+# - The number of views hardly changes the time of the back projection. For the forward projection, 128 layers
+#   were at or near the best in our benchmarks, also for large images. So the main reason to set `buffersize` is
+#   to save memory.
+# - Leave room for at least 64 layers, `(64 + 3) * (ny + 3) * nz * sizeof(T)` bytes for an image of
+#   `nx × ny × nz` voxels and the element type `T`: this took up to 20 % longer than 128 layers. With much fewer,
+#   blocks can take longer than whole rays; choose `forwardprojection=:rays` then.
+# - Projectors made with [`subset`](@ref) or [`subset_blocks`](@ref) share the buffer of the projector they come
+#   from, so many subsets need no more memory than one projector.
+# - A projector with a buffer must not be applied by several tasks at the same time, and neither must projectors
+#   that share one. `adapt` gives a copy with its own buffer.
+#
+# The rules and sizes were measured on one GPU, an AMD Radeon RX 7900 XT (see `benchmark/README.md` of the
+# repository). On other devices they are a starting point.
 #
 # ## [Runs of voxels](@id launch-runs)
 #

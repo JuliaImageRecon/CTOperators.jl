@@ -109,6 +109,8 @@ nothing #hide
 #   scans, it runs one thread per 16 voxels above each other (along `z`) instead, without atomic
 #   additions; see
 #   [Back Projection by Voxels](@ref).
+# - In large images, the forward projection on GPUs goes through the image in blocks of layers, see
+#   [Forward projection by blocks](@ref launch-blocks).
 # - How the rays are distributed over the threads of a GPU is not part of the method; see
 #   [Workgroups, Ray Order and Runs of Voxels](@ref).
 #

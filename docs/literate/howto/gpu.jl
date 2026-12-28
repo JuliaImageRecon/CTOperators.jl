@@ -97,8 +97,9 @@
 #   tile per workgroup; runs of 2 voxels) were chosen on an AMD Radeon RX 7900 XT. See
 #   [Workgroups, Ray Order and Runs of Voxels](@ref).
 # - The memory of a projector is the geometry (a few numbers per view for detector geometries, two
-#   points per ray for ray lists) and the masks. If Siddon's or Joseph's back projection takes voxels,
-#   it also holds a buffer with the data of up to 16 views (`viewbatch` of [`LaunchConfig`](@ref)); such a
-#   projector must not be applied by several tasks at once.
+#   points per ray for ray lists) and the masks. On GPUs,
+#   the ray-driven projectors of many scans also hold a buffer, of 35 MB for 256³ and 138 MB for 512³ voxels
+#   in `Float32`; such a projector must not be applied by several tasks at once. See
+#   [The buffer](@ref launch-buffer) for its size and how to make it smaller.
 # - Creating a projector takes little time; for ordered subsets, create the projectors of all subsets once
 #   (see [Use Ordered Subsets and Normalizations](@ref)).

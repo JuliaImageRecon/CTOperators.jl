@@ -86,7 +86,7 @@ end
   p = to_index(grid, a)
   d = (b - a) ./ grid.deltas
   k = principal_axis(d)
-  iszero(pick(d, k)) && return zero(T)   # a point, not a ray
+  (iszero(pick(d, k)) || !takes_axis(image_layers(action), k)) && return zero(T)   # (0: a point, not a ray)
   lo, hi = joseph_support(grid, k)
   amin, amax = clip(p, d, lo, hi, rt)
   amin < amax || return zero(T)
@@ -98,8 +98,7 @@ end
   # the principal axis a = k and the transverse axes b < c, with their strides in the image
   # all integer arithmetic in I: a literal 1 would promote it to Int64
   unit = one(I)
-  nx, ny, nz = dims
-  strides = (unit, nx, nx * ny)
+  strides = memory_strides(image_layers(action), dims)
   kb = ifelse(k == 1, 2, 1)
   kc = ifelse(k == 3, 2, 3)
   na, nb, nc = pick(dims, k), pick(dims, kb), pick(dims, kc)
@@ -111,6 +110,8 @@ end
   first = voxel_index(muladd(amin, da, pa), na)
   n = abs(voxel_index(muladd(amax, da, pa), na) - first)
   step = ifelse(da > 0, unit, -unit)
+  m1, m2 = layer_steps(image_layers(action), first, step, n)  # all of 0:n, or those in a block of layers
+  m1 <= m2 || return zero(T)
   invd = inv(da)
   half = abs(invd) / 2                # half the parameter length of a slab
   start = (first - pa) * invd         # the parameter of the center plane of layer t = 0
@@ -127,13 +128,16 @@ end
   lo, hi = clip_steps(qc0, gc, nc, lo, hi)
   t1, t2 = lo + 2 < hi ? (unsafe_trunc(I, lo) + I(2), unsafe_trunc(I, hi) - unit) : (n + unit, n)
 
+  t2 = min(t2, m2)
+
   acc, inner = zero(T), zero(T)
-  t = zero(I)
-  while t < t1
-    acc = visit_checked(action, acc, first + t * step, pa, invd, half, sa, along_b, along_c, len, smin, smax)
+  base = block_offset(image_layers(action), sa)
+  t = m1
+  while t < t1 && t <= m2
+    acc = visit_checked(action, acc, base, first + t * step, pa, invd, half, sa, along_b, along_c, len, smin, smax)
     t += unit
   end
-  offset = unit + (first + t * step - unit) * sa - sb - sc      # of the voxel (0, 0) of layer t
+  offset = base + unit + (first + t * step - unit) * sa - sb - sc      # of the voxel (0, 0) of layer t
   w = 2half * len                     # the length of the ray in a whole slab
   scaled = scale_action(action, w)
   while t + I(3) <= t2                # unrolled, faster on GPUs
@@ -149,8 +153,8 @@ end
     t += unit
   end
   acc = muladd(w, inner, acc)
-  while t <= n
-    acc = visit_checked(action, acc, first + t * step, pa, invd, half, sa, along_b, along_c, len, smin, smax)
+  while t <= m2
+    acc = visit_checked(action, acc, base, first + t * step, pa, invd, half, sa, along_b, along_c, len, smin, smax)
     t += unit
   end
   acc
@@ -181,7 +185,7 @@ end
 end
 
 # layer i in general: the ray may start or end in the slab, and neighbors may lie outside the volume
-@inline function visit_checked(action, acc::T, i::I, pa, invd, half, sa, along_b, along_c, len, smin, smax) where {T,I}
+@inline function visit_checked(action, acc::T, base, i::I, pa, invd, half, sa, along_b, along_c, len, smin, smax) where {T,I}
   pb, db, nb, sb = along_b
   pc, dc, nc, sc = along_c
   unit, one_t = one(I), one(T)
@@ -197,7 +201,7 @@ end
   jc = unsafe_trunc(I, floor(qc))
   fb = qb - jb
   fc = qc - jc
-  lin = unit + (i - unit) * sa + (jb - unit) * sb + (jc - unit) * sc
+  lin = base + unit + (i - unit) * sa + (jb - unit) * sb + (jc - unit) * sc
   wb0, wb1 = w * (one_t - fb), w * fb
   inb0, inb1 = unit <= jb <= nb, zero(I) <= jb <= nb - unit
   inc0, inc1 = unit <= jc <= nc, zero(I) <= jc <= nc - unit

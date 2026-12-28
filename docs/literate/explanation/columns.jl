@@ -134,24 +134,21 @@ nothing #hide
 # in the same step, and with several rays per cell the weight of the ray is multiplied as well. The
 # threads of the voxels then only read the buffer.
 #
-# The buffer does not hold the whole scan. The views are taken in batches of 16 (the option `viewbatch`,
-# which has nothing to do with the 16 voxels per thread, a fixed number): the projector fills
+# The buffer does not hold the whole scan. The views are taken in batches, by default of 16 (which
+# has nothing to do with the 16 voxels per thread, a fixed number): the projector fills
 # the buffer with the weighted data of one batch, back projects it, and continues with the next. So
 # its size depends on the detector, not on the number of views. A batch of 256 × 256 cells takes 4 MB
 # in `Float32`, one of 2048 × 2048 cells 268 MB. Small tables of the rays are added to this, but no
 # copy of the image.
 #
-# Only projectors that back project by voxels have a buffer. It is allocated with the projector and
-# reused by every back projection. Two consequences:
-#
-# - Such a projector must not be applied by several tasks at the same time. Give every task its own.
-# - Every projector has its own buffer, also each one made with [`subset`](@ref) or
-#   [`subset_blocks`](@ref). With many subsets and a large detector, smaller batches save memory.
+# The buffer is allocated with the projector and reused by every back projection. The forward projection by
+# blocks uses the same one, and so do the subsets of the projector. Such a projector must not be applied by several
+# tasks at the same time; give every task its own. See [The buffer](@ref launch-buffer) for its size.
 #
 # ## Configuration
 #
-# The keyword `launch` takes a [`LaunchConfig`](@ref) with two options for this: `viewbatch`, the
-# number of views per batch, and `backprojection`, which is `:auto` (the default described above),
+# The keyword `launch` takes a [`LaunchConfig`](@ref) with two options for this: `buffersize`, the
+# size of the buffer in bytes, and `backprojection`, which is `:auto` (the default described above),
 # `:rays` or `:voxels`. Keep `:auto` unless a measurement of your problem says otherwise. `:voxels`
 # also works on the CPU and for 2D images; for a geometry that does not meet the conditions above it
 # gives an `ArgumentError`. The choice changes the result only by rounding, as this example on the CPU
@@ -160,7 +157,7 @@ nothing #hide
 image = GridGeometry((32, 32, 32); center=(0, 0, 0))
 geometry = circular_cone_beam(; angles=range(0, 2pi, 61)[1:60], dso=64, dsd=128, nu=32, nv=32, du=2, dv=2)
 by_rays = JosephProjector(image, geometry; launch=LaunchConfig(; backprojection=:rays))
-by_voxels = JosephProjector(image, geometry; launch=LaunchConfig(; backprojection=:voxels, viewbatch=8))
+by_voxels = JosephProjector(image, geometry; launch=LaunchConfig(; backprojection=:voxels))
 y = by_rays * ones(Float32, 32, 32, 32)
 x_rays, x_voxels = adjoint(by_rays) * y, adjoint(by_voxels) * y
 maximum(abs, x_rays - x_voxels) / maximum(x_rays)

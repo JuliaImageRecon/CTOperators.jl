@@ -85,42 +85,44 @@ end
 @inline height_step(rays::ViewRays, column::ColumnRays, row) = muladd(row - column.level, rays.dv, column.dz)
 
 """
-    ColumnBuffers
+    ColumnTables
 
-The buffers of the back projection by voxels for up to `nviews` views: `weighted_data`, the projection
-data of these views times the lengths of the rays and, with several rays per cell, their normalized
-weights (0 for masked rays), in the order of the data, and the
-tables of the rays, `columns` per detector column and view and `views` per view. The many voxels on a ray
-read its value, so the weighting is done once, ahead. `reach` is from [`CTOperators.column_reach`](@ref).
+What the back projection by voxels needs for batches of `nviews` views: the tables of the rays, `columns` per detector
+column and view and `views` per view, and `reach` from [`CTOperators.column_reach`](@ref). The buffer of the projector
+holds the projection data of a batch, of size `dims`, times the lengths of the rays and, with several rays per cell, their
+normalized weights (0 for masked rays), in the order of the data. The many voxels on a ray read its value, so the
+weighting is done once, ahead.
 """
-struct ColumnBuffers{T,A<:AbstractArray{T,3},C<:AbstractMatrix{ColumnRays{T}},V<:AbstractVector{ViewRays{T}}}
-  weighted_data::A
+struct ColumnTables{T,C<:AbstractMatrix{ColumnRays{T}},V<:AbstractVector{ViewRays{T}}}
   columns::C
   views::V
+  dims::NTuple{3,Int}
   nviews::Int
   reach::T
 end
 
-function ColumnBuffers(geometry::AbstractProjectionGeometry{T}, reach, viewbatch) where {T}
+function ColumnTables(geometry::AbstractProjectionGeometry{T}, reach, launch) where {T}
   backend = KA.get_backend(storage_array(geometry))
   nu, nv = detectorsize(geometry)
-  n = clamp(nviews(geometry), 1, viewbatch)
-  ColumnBuffers(KA.allocate(backend, T, nu, nv, n), KA.allocate(backend, ColumnRays{T}, nu, n),
-                KA.allocate(backend, ViewRays{T}, n), n, T(reach))
+  n = clamp(batch_length(launch, 16, nu * nv, T), 1, max(nviews(geometry), 1))
+  ColumnTables(KA.allocate(backend, ColumnRays{T}, nu, n), KA.allocate(backend, ViewRays{T}, n), (nu, nv, n), n,
+               T(reach))
 end
 
-# The buffers a projector allocates for the back projection by voxels, or `nothing` if it back projects
+buffer_length(tables::ColumnTables) = prod(tables.dims)
+
+# The tables of a projector for the back projection by voxels, or `nothing` if it back projects
 # by rays: by the option `backprojection` of `launch`, the device and the geometry. `within` is the distance
 # in voxels within which the method gives weight to a ray, at most 1. In images of one layer a thread has only
 # one voxel per path, and which way is faster depends on the method, the detector and the size
 # (benchmark/README.md); :auto takes rays there.
-function column_buffers(launch, name, geometry, grid; within=1)
+function column_tables(launch, name, geometry, grid; within=1)
   config = isnothing(launch) ? LaunchConfig() : launch
   on_cpu = KA.get_backend(storage_array(geometry)) isa KA.CPU
   config.backprojection === :rays && return nothing
   config.backprojection === :auto && (on_cpu || grid.dims[3] == 1) && return nothing
   reach = column_reach(geometry, grid)
-  isnothing(reach) || return ColumnBuffers(geometry, within * reach, config.viewbatch)
+  isnothing(reach) || return ColumnTables(geometry, within * reach, launch)
   config.backprojection === :auto ||
     throw(ArgumentError("$name: backprojection=:voxels needs a ConeBeam or ArcConeBeam with detector columns " *
                         "along z, the image between source and detector, rays that run mostly across z, and the " *
@@ -240,7 +242,7 @@ end
 # `add_column(acc, rays, column, x, y, z, data)` is the method: it adds to `acc` what the K voxels (x, y, z),
 # (x, y, z + 1), ... get from the rays of one detector column, except for the lengths of the rays, which are
 # in the data (a `ColumnData`).
-function gather_columns!(add_column, x, op, y, buffers::ColumnBuffers)
+function gather_columns!(add_column, x, op, y, tables::ColumnTables)
   g = projection_geometry(op)
   backend = KA.get_backend(op)
   nrays(g) == 0 && return x
@@ -254,10 +256,11 @@ function gather_columns!(add_column, x, op, y, buffers::ColumnBuffers)
   launch(k, wg) = isnothing(given) ? (small ? k(backend) : k(backend, wg)) : k(backend, given)
   tabulate!, weight! = launch(column_rays_kernel!, 64), launch(weighted_data_kernel!, 64)
   gather! = launch(gather_columns_kernel!, (8, 8, 1))
-  (; weighted_data, columns, views, reach) = buffers
+  (; columns, views, reach) = tables
+  weighted_data = buffer_array(op.buffer, tables.dims...)
   nu, nv = detectorsize(g)
-  for sample in column_samples(g), k0 in 0:buffers.nviews:nviews(g)-1
-    na = min(buffers.nviews, nviews(g) - k0)
+  for sample in column_samples(g), k0 in 0:tables.nviews:nviews(g)-1
+    na = min(tables.nviews, nviews(g) - k0)
     tabulate!(columns, views, op.grid, sample, k0; ndrange=(nu, na))
     weight!(weighted_data, y, sample, ray_mask(op), k0; ndrange=(nu, nv, na))
     gather!(image, weighted_data, columns, views, op.grid, sample, (first, n), reach, Int32(k0), Int32(na), Val(K),

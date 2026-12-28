@@ -27,7 +27,9 @@ function image_geometry end
     similar_projector(op::AbstractProjector, geometry; raymask=ray_mask(op))
 
 A projector of the same kind and with the same image geometry and options as `op`, for `geometry`.
-The keyword `raymask` exists only for projectors that store a ray mask.
+The keyword `raymask` exists only for projectors that store a ray mask. If `op` holds a buffer (see
+[`LaunchConfig`](@ref)), the new projector uses the same one where it fits, so the two must not be applied by several
+tasks at once.
 """
 function similar_projector end
 
@@ -140,7 +142,8 @@ KA.get_backend(op::AbstractProjector) = KA.get_backend(storage_array(projection_
 
 The projector of the views `views` of `op` (detector geometries, also with several rays per cell;
 a vector or range of view indices), for ordered-subset methods. It shares the image geometry and options with `op`, and the
-views of its ray mask.
+views of its ray mask, and the buffer if `op` holds one (see [`LaunchConfig`](@ref)): then `op` and its subsets must
+not be applied by several tasks at once.
 """
 function subset(op::AbstractProjector{T,<:Union{AbstractDetectorGeometry,CellSampled}}, views) where {T}
   g = subset(projection_geometry(op), views)
@@ -204,9 +207,14 @@ device_geometry(geometry, ::Type{T}, storage) where {T} = adapt(storage isa Unio
 include("masks.jl")
 include("launch.jl")
 include("columns.jl")
+include("blocks.jl")
 include("siddon/siddon.jl")
 include("joseph/joseph.jl")
 include("distancedriven/distancedriven.jl")
+
+# a copy made with `adapt` has its own buffer, so that each task can have one
+Adapt.adapt_structure(to, op::Union{SiddonProjector,JosephProjector,DistanceDrivenProjector}) =
+  similar_projector(op, adapt(to, projection_geometry(op)); buffer=nothing)
 
 # The launch of the ray-driven projectors (launch.jl): on GPUs the tile `launch_tile(op)` for detector
 # geometries, one tile per workgroup; on the CPU and for ray lists data order. Every ray-driven projector

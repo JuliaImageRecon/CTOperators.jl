@@ -161,6 +161,7 @@ VoxelDrivenProjector(image::GridGeometry, geometry; kwargs...) =
 function voxel_driven_projector(image::GridGeometry, geometry::AbstractDetectorGeometry{T}, launch, imagemask, raymask,
                                 scale) where {T}
   check_layout(launch, "VoxelDrivenProjector", (0, 1), "() or (R,), runs of R voxels along x")
+  check_forwardprojection(launch, "VoxelDrivenProjector")
   check_backprojection(launch, "VoxelDrivenProjector", :voxels)
   backend = KA.get_backend(storage_array(geometry))
   VoxelDrivenProjector(image, VoxelGrid{T}(image, imagemask), geometry, point_projection(geometry, backend), backend,
