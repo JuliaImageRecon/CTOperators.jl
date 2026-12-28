@@ -1,4 +1,4 @@
-# The back projection by voxels for Joseph's method (see operators/columns.jl).
+# The back projection by voxels for Joseph's method (see operators/launch/columns.jl).
 #
 # A ray whose principal axis is x meets the center plane of layer i at alpha = (i - px) / dx (accordingly for
 # y). There it lies at the transverse position q and, for detector row v, at a height that is evenly spaced

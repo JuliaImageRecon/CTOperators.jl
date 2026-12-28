@@ -1,8 +1,7 @@
 # # Workgroups, Ray Order and Runs of Voxels
 #
-# The ray-driven projectors ([`SiddonProjector`](@ref), [`JosephProjector`](@ref),
-# [`DistanceDrivenProjector`](@ref)) run one thread (a work-item in the terms of
-# KernelAbstractions.jl) per data element, which traces its ray; the [`VoxelDrivenProjector`](@ref)
+# [`SiddonProjector`](@ref), [`JosephProjector`](@ref) and [`DistanceDrivenProjector`](@ref) run one thread (a
+# work-item in the terms of KernelAbstractions.jl) per data element, which traces its ray; the [`VoxelDrivenProjector`](@ref)
 # runs one thread per voxel or run of voxels (see [Runs of voxels](@ref launch-runs)).
 # Threads are launched in workgroups, groups of threads that run together on the same part of the
 # device (thread blocks in CUDA; see the [terminology of
@@ -10,9 +9,8 @@
 # How large the workgroups are, and how the work is laid out over the threads, changes the speed;
 # the results stay the same up to rounding (see [Effect](@ref launch-effect)). These choices are not
 # part of [Siddon's Method](@ref) or [Joseph's Method](@ref). This page describes what CTOperators.jl
-# does by default and how to change it with a [`LaunchConfig`](@ref). It is about threads that take rays;
-# on GPUs, [`SiddonProjector`](@ref) and [`JosephProjector`](@ref) can also back project with threads that
-# take voxels, see [Back Projection by Voxels](@ref).
+# does by default and how to change it with a [`LaunchConfig`](@ref). For the other
+# choices a projector makes, see [How a Projection Runs](@ref).
 
 using CTOperators
 include(joinpath(pkgdir(CTOperators), "docs", "utils", "launch_figures.jl")) #hide
@@ -68,9 +66,9 @@ nothing #hide
 #
 # ## [Effect](@id launch-effect)
 #
-# For the ray-driven projectors the forward projection gives identical results in every
-# configuration. The back projection gives the same results up to rounding, because the additions
-# into the image happen in a different order.
+# Where a thread takes a ray, the forward projection gives identical results for every workgroup size and
+# layout. Back projections give the same results up to rounding, because the additions into the image happen in
+# a different order.
 #
 # The speed depends on the device and the problem; measurements on an AMD Radeon RX 7900 XT are in
 # our [benchmarks](https://github.com/JuliaImageRecon/CTOperators.jl/blob/main/benchmark/README.md).
@@ -80,7 +78,7 @@ nothing #hide
 # Without the keyword `launch` (or with `LaunchConfig()`), a projector uses the defaults of the
 # device it is on:
 #
-# - ray-driven projectors on GPUs: tiles of 64 rays, one tile per workgroup. The projector chooses
+# - one thread per ray, on GPUs: tiles of 64 rays, one tile per workgroup. The projector chooses
 #   their shape from the geometry when it is created:
 #   - every detector row stays at one height during the scan (circular cone-beam and fan-beam scans,
 #     and parallel beams perpendicular to the axis, all about the `z` axis): 8 cells of a row in 8
@@ -94,7 +92,7 @@ nothing #hide
 #   one row (column) has more cells instead, and a single view takes `(8, 8, 1)`. If neither rows nor
 #   columns keep their height, tiles of a few cells in all three directions, `(4, 4, 4)`, can be
 #   faster, e.g. for laminography;
-# - ray-driven projectors on the CPU: data order, and the workgroup size KernelAbstractions.jl
+# - one thread per ray, on the CPU: data order, and the workgroup size KernelAbstractions.jl
 #   chooses;
 # - the voxel-driven projector: see [Runs of voxels](@ref launch-runs).
 #
@@ -104,7 +102,7 @@ nothing #hide
 # To choose the settings yourself, pass a [`LaunchConfig`](@ref) with the keyword `launch`. Projectors
 # made from the projector with `subset` or `adapt` keep it. The settings apply to the forward and the
 # back projection, on any device, with one exception: the `layout` has no effect on a [back projection
-# by voxels](@ref "Back Projection by Voxels"), which has the options `backprojection` and `viewbatch`
+# by voxels](@ref "Back Projection by Voxels"), which has the option `backprojection`
 # described there, and workgroups of 8 × 8 threads on GPUs:
 #
 # ```julia
@@ -112,7 +110,7 @@ nothing #hide
 # op = JosephProjector(image, geometry; storage=CuArray, launch)
 # ```
 #
-# The `layout` says how the work is laid out over the threads; for the ray-driven projectors it is
+# The `layout` says how the work is laid out over the threads; for threads that take rays it is
 # the tile, `(tu, tv, tk)` for `tu × tv` cells in `tk` views or `(tu, tv)` for one view, and
 # `layout=()` is data order. Tiles of several views of one row, `(tu, 1, tk)`, or of one column,
 # `(1, tv, tk)`, take all views of a row (column) before the next one; other tiles go view by view. A
@@ -141,7 +139,8 @@ nothing #hide
 # ```
 #
 # If the back projection goes by voxels, as for most cone beams on GPUs, only `workgroupsize` changes
-# its time; compare `backprojection=:rays` and `:voxels` there.
+# its time. The choice between rays and voxels, and between whole rays and blocks, can be measured with
+# [`CTOperators.tune`](@ref).
 #
 # ## [Runs of voxels](@id launch-runs)
 #
@@ -167,7 +166,7 @@ nothing #hide
 # op = VoxelDrivenProjector(image, geometry; launch)
 # ```
 #
-# A layout of another length gives an `ArgumentError`, as does a run for a ray-driven projector:
+# A layout of another length gives an `ArgumentError`, as does a run for a projector whose threads take rays:
 #
 # ```julia
 # JosephProjector(image, geometry; launch)    # ArgumentError: the layout must be (), (tu, tv) or (tu, tv, tk)

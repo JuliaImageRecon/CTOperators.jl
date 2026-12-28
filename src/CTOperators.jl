@@ -24,7 +24,7 @@ export image_geometry, imagesize, rowsums, colsums, subset_blocks
 export AbstractSampling, DetectorSampling, sampled, stacked, SampleSum, SampleStack
 
 # not exported, but part of the interface: for projectors, geometries and strategies of other packages
-@compat public forward!, backward!, similar_projector, storage_array, device_geometry
+@compat public forward!, backward!, similar_projector, storage_array, device_geometry, tune
 @compat public point_offset, random_pair, points_eltype, subray_weight, weights_eltype
 @compat public trace_element, in_plane, one_layer, cell_ray, project_point, DetectorHit, voxel_scale, is_masked, visit, Gather, Scatter, to_index, clip, VoxelGrid, index_type
 @compat public image_mask, ray_mask, handles_raymask, projector_masks, ProjectorMasks

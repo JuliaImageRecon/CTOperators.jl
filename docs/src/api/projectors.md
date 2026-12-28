@@ -41,3 +41,9 @@ Modules = [CTOperators]
 Pages = ["operators/voxeldriven/voxeldriven.jl", "operators/voxeldriven/kernels.jl"]
 Private = false
 ```
+
+## Tuning
+
+```@docs
+CTOperators.tune
+```

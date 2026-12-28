@@ -1,9 +1,9 @@
-# The back projection by voxels (operators/columns.jl and columns.jl of Siddon and Joseph) against the one by rays
+# The back projection by voxels (operators/launch/columns.jl and columns.jl of Siddon and Joseph) against the one by rays
 
 @testsnippet Columns begin
   using LinearAlgebra, Random, Adapt
   using CTOperators: KA, VoxelGrid, column_reach
-  const RAYS, VOXELS = LaunchConfig(; backprojection=:rays), LaunchConfig(; backprojection=:voxels, viewbatch=3)
+  const RAYS, VOXELS = LaunchConfig(; backprojection=:rays), LaunchConfig(; backprojection=:voxels, buffersize=3000)
 
   column_image() = GridGeometry((12, 11, 18); spacing=(1.0, 1.1, 0.9), center=(-0.37, -0.1375, 0.184))
   settings = (; dso=30, dsd=60, nu=19, nv=17, du=1.97, dv=2.03)
@@ -14,7 +14,7 @@
   # <A x, y> = <x, A' y> with the forward projection of the ray list and x = A' y of the voxels
   test_adjoint(voxels, raylist, x, y) =
     isapprox(sum(vec(raylist * x) .* vec(y)), sum(abs2, x); rtol=100eps(eltype(y)))
-  uses_voxels(op) = !isnothing(op.buffers)
+  uses_voxels(op) = !isnothing(op.tables)
 end
 
 @testitem "columns: equal to the back projection by rays" tags = [:siddon, :joseph, :gpu] setup = [Backends, Columns] begin
@@ -134,27 +134,28 @@ end
     # by default on GPUs, where the geometry allows it
     op = P(image, g; storage=arrayType)
     @test uses_voxels(op) == gpu
-    @test isconcretetype(fieldtype(typeof(op), :buffers))
+    @test isconcretetype(fieldtype(typeof(op), :tables))
     slice = P(GridGeometry((12, 11); center=(0, 0)), circular(; nv=1); storage=arrayType)
     @test !uses_voxels(slice)
     @test !uses_voxels(P(image, tilted; storage=arrayType))
     # the size of the buffer; the results do not depend on the batches
     x = Array(adjoint(op) * y)
     for viewbatch in (1, 5, 100)
-      batched = P(image, g; storage=arrayType, launch=LaunchConfig(; backprojection=:voxels, viewbatch))
+      launch = LaunchConfig(; backprojection=:voxels, buffersize=4 * 19 * 17 * viewbatch)
+      batched = P(image, g; storage=arrayType, launch)
       @test isapprox(Array(adjoint(batched) * y), x; rtol=100eps(Float32))
-      @test length(batched.buffers.weighted_data) == 19 * 17 * min(viewbatch, 8)
-      # subsets and adapted projectors have their own buffers
+      @test length(batched.buffer) == 19 * 17 * min(viewbatch, 8)
+      # subsets share the buffer
       part = subset(batched, 2:3)
       y2, reference = y[:, :, 2:3], subset(op, 2:3)
       @test isapprox(Array(adjoint(part) * y2), Array(adjoint(reference) * y2); rtol=100eps(Float32))
-      @test uses_voxels(part) && part.buffers.weighted_data !== batched.buffers.weighted_data
-      @test batched.buffers.weighted_data isa arrayType{Float32}
+      @test uses_voxels(part) && part.buffer === batched.buffer
+      @test batched.buffer isa arrayType{Float32}
     end
   end
   @test_throws ArgumentError JosephProjector(image, tilted; launch=VOXELS)
   @test_throws ArgumentError LaunchConfig(; backprojection=:voxel)
-  @test_throws ArgumentError LaunchConfig(; viewbatch=0)
+  @test_throws ArgumentError LaunchConfig(; buffersize=0)
   @test_throws ArgumentError SiddonProjector(image, tilted; launch=VOXELS)
   @test_throws ArgumentError DistanceDrivenProjector(image, g; launch=VOXELS)
   @test_throws ArgumentError VoxelDrivenProjector(image, g; launch=RAYS)

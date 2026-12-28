@@ -98,8 +98,8 @@ Keywords:
 * `eltype` is the element type of the computation and of the stored geometry.
 * `storage` is the array type that selects the device (`Array`, `CuArray`, `ROCArray`, …). Image
   and projection data passed to the operator must live on that device.
-* `launch` is a [`LaunchConfig`](@ref) to tune the kernel launches for a device, `nothing` for the
-  defaults of the device; its layout is `()` or `(R,)`, runs of `R` voxels along `x` per thread.
+* `launch` is a [`LaunchConfig`](@ref) to tune the kernel launches for a device, `:tune` to measure which one is
+  fastest (see [`CTOperators.tune`](@ref)), `nothing` for the defaults of the device; its layout is `()` or `(R,)`, runs of `R` voxels along `x` per thread.
 * `raymask` is `nothing` or an array with one entry per data element (detector cell and view), of
   the data size (`raymask[u, v, view]`) or a vector, on any device: the cells that are used
   (`true`). It is stored as `Bool` on the device of the operator. Masked data elements give 0 in
@@ -141,9 +141,10 @@ end
 
 function VoxelDrivenProjector(image::GridGeometry, geometry::AbstractDetectorGeometry; imagemask=nothing,
                               scale::AbstractVoxelScale=LineIntegralScale(),
-                              eltype::Type{T}=Float32, storage=Array, launch::Union{Nothing,LaunchConfig}=nothing,
+                              eltype::Type{T}=Float32, storage=Array, launch::Union{Nothing,LaunchConfig,Symbol}=nothing,
                               raymask=nothing) where {T<:AbstractFloat}
-  voxel_driven_projector(image, device_geometry(geometry, T, storage), launch, imagemask, raymask, scale)
+  config = tuned_launch(VoxelDrivenProjector, launch, image, geometry; eltype=T, storage, imagemask, raymask, scale)
+  voxel_driven_projector(image, device_geometry(geometry, T, storage), config, imagemask, raymask, scale)
 end
 
 VoxelDrivenProjector(image::GridGeometry, geometry::CellSampled; kwargs...) =
@@ -161,6 +162,7 @@ VoxelDrivenProjector(image::GridGeometry, geometry; kwargs...) =
 function voxel_driven_projector(image::GridGeometry, geometry::AbstractDetectorGeometry{T}, launch, imagemask, raymask,
                                 scale) where {T}
   check_layout(launch, "VoxelDrivenProjector", (0, 1), "() or (R,), runs of R voxels along x")
+  check_forwardprojection(launch, "VoxelDrivenProjector")
   check_backprojection(launch, "VoxelDrivenProjector", :voxels)
   backend = KA.get_backend(storage_array(geometry))
   VoxelDrivenProjector(image, VoxelGrid{T}(image, imagemask), geometry, point_projection(geometry, backend), backend,

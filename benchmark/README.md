@@ -184,6 +184,62 @@ tables below were measured before.
   plane. Joseph's back projection by rays takes the same time as before.
 - In images of one layer, Joseph's method has no part without checks and gains nothing.
 
+### Forward projection by blocks (GPU)
+
+Forward projection over whole rays (`forwardprojection=:rays`) and in blocks of 128 layers (`:blocks`), Float32, AMD Radeon RX
+7900 XT (also the desktop GPU in use: approximate), minimum of 3 to 6 runs, 2026-12-28. Bold: the default.
+
+| problem | Siddon, whole / blocks | Joseph, whole / blocks | distance-driven, whole / blocks |
+|---|---|---|---|
+| cone128, 180 views | **1.5** / 2.0 ms | **1.7** / 1.9 ms | **6.6** / 6.8 ms |
+| cone256, 360 views | 32 / **30** ms | 47 / **28** ms | 109 / **108** ms |
+| cone256, curved detector | 33 / **31** ms | 45 / **29** ms | 110 / **118** ms |
+| cone256, 36 of the 360 views | 5.8 / **4.2** ms | 9.4 / **4.3** ms | 18 / **16** ms |
+| cone256, 90 views, 2 x 2 rays per cell | 50 / **34** ms | 69 / **33** ms | - |
+| cone256, 180 views, as a ray list | 41 / **20** ms | 122 / **25** ms | - |
+| helix256, 540 views | 29 / **22** ms | 41 / **23** ms | 138 / **65** ms |
+| laminography, 256³, 180 views | 57 / **43** ms | 41 / **35** ms | 49 / **52** ms |
+| cone384, 240 views | 85 / **71** ms | 130 / **64** ms | 274 / **252** ms |
+| cone512, 180 views | 230 / **142** ms | 318 / **131** ms | 761 / **475** ms |
+| helix512, 270 views | 170 / **101** ms | 215 / **91** ms | 559 / **271** ms |
+| laminography, 512³, 60 views | 249 / **160** ms | 263 / **141** ms | 222 / **153** ms |
+| cone beam, 512 x 512 x 128, 360 views | 41 / **45** ms | 110 / **52** ms | 216 / **212** ms |
+| cone beam, 512 x 512 x 64, 360 views | **18** / 23 ms | 51 / **27** ms | **102** / 104 ms |
+| parallel256, 360 views | **16** / 19 ms | **24** / 26 ms | **102** / 110 ms |
+| parallel512, 180 views | **62** / 80 ms | 146 / **108** ms | **426** / 464 ms |
+| parallel beam, 1024 x 1024 x 32, 180 views | **23** / 21 ms | 59 / **28** ms | **147** / 114 ms |
+| 2D fan beam, 1024², 720 views | **3.5** / 4.5 ms | 11 / **10** ms | **20** / 22 ms |
+| 2D fan beam, 2048², 720 views | **20** / 20 ms | 58 / **36** ms | **75** / 82 ms |
+
+- Blocks of 64 layers need half the memory and take up to 20 % longer than 128.
+- The rays along `x` take twice as long as the others in cone256 over whole rays. For 512³, the other rays gain as well.
+- By buffer size (`buffersize`), forward / back projection by voxels of Joseph's method. The back projection hardly
+  depends on the number of views in the buffer:
+
+| buffer | cone256: layers, views | time | cone512: layers, views | time |
+|---|---|---|---|---|
+| 4 MB | 12, 15 | 74 / 51 ms | | |
+| 9 MB | 30, 34 | 44 / 50 ms | | |
+| 18 MB | 64, 68 | 33 / 50 ms | | |
+| 35 MB | 128, 133 | 29 / 50 ms | 30, 33 | 189 / 198 ms |
+| 70 MB | 260, 267 | 29 / 53 ms | 63, 66 | 151 / 195 ms |
+| 138 MB | | | 127, 131 | 142 / 199 ms |
+| 276 MB | | | 258, 180 | 155 / 203 ms |
+
+- Subsets share the buffer of their projector. Forward projection of all interleaved subsets, in sum, with whole rays,
+  a shared buffer and one buffer per subset:
+
+| problem | subsets | whole rays | shared buffer | own buffers | memory, shared / own |
+|---|---|---|---|---|---|
+| Siddon, cone256 | 10 | 58 ms | 45 ms | 44 ms | 35 / 347 MB |
+| Siddon, cone256 | 30 | 66 ms | 59 ms | 60 ms | 35 / 1042 MB |
+| Joseph, cone256 | 30 | 125 ms | 65 ms | 65 ms | 35 / 1042 MB |
+| Joseph, helix256 | 30 | 72 ms | 34 ms | 33 ms | 35 / 1042 MB |
+| Siddon, cone512 | 10 | 274 ms | 269 ms | 269 ms | 138 / 1382 MB |
+| Siddon, cone512 | 30 | 287 ms | 298 ms | - | 138 MB / - |
+| Joseph, cone512 | 10 | 411 ms | 247 ms | 247 ms | 138 / 1382 MB |
+| Joseph, helix512 | 30 | 296 ms | 201 ms | - | 138 MB / - |
+
 ### Tiles over the views (GPU)
 
 AMD Radeon RX 7900 XT, Float32, minimum of up to 6 runs, 2026-12-27, branch `nh/perf` (the GPU was also the
