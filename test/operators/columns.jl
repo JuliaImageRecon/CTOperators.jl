@@ -85,7 +85,8 @@ end
   end
   # geometries whose rays do not form such columns, or that do not say so, go by rays
   c = circular(; detector=:arc)
-  for g in (parallel_beam(; angles, nu=19, nv=17, du=1.0), CTOperators.Shifted(c, zeros(2, 8)))
+  for g in (parallel_beam(; angles, nu=19, nv=17, du=1.0), CTOperators.Shifted(c, nothing, zeros(2, 8)),
+            CTOperators.Shifted(c, zeros(3, 8), nothing))
     cells = CTOperators.CellSampled(g, RegularPoints(2))
     @test isnothing(column_reach(cells, VoxelGrid{Float32}(image)))
     @test !uses_voxels(SiddonProjector(image, cells; launch=LaunchConfig()))

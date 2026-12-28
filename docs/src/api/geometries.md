@@ -22,8 +22,8 @@ Private = false
 
 ## Point and weighting strategies
 
-Point strategies (where the rays of a sample end in a detector cell) and weighting strategies,
-together with the functions that custom strategies implement (see
+Point strategies (where the rays of a sample end in a detector cell or start in a focal spot) and
+weighting strategies, together with the functions that custom strategies implement (see
 [Write a Sampling Strategy](@ref)).
 
 ```@autodocs
@@ -32,9 +32,9 @@ Pages = ["geometry/cellsampled.jl"]
 Private = false
 ```
 
-## Sampling of the detector cells
+## Sampling of the beam
 
-The samples of the detector cells, for [`sampled`](@ref) and
+The samples of a focal spot and of the detector cells, for [`sampled`](@ref) and
 [`stacked`](@ref), and the geometry of a sample.
 
 ```@autodocs

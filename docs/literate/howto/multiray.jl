@@ -4,7 +4,7 @@
 # ray per cell, through its center. When the cells are large compared to the voxels, the back
 # projection of such rays has gaps (Miao 2013, p. 29). This guide shows the effect on a small
 # example and how detector sampling ([`sampled`](@ref) with a [`DetectorSampling`](@ref)) traces
-# several rays per cell instead. [Sampling the Detector Cells](@ref) explains how the rays are
+# several rays per cell instead. [Sampling the Beam](@ref) explains how the rays are
 # placed and weighted, and [Comparing Projectors](@ref) when it matters.
 
 using CTOperators, ImagePhantoms, RegularizedLeastSquares, LinearOperatorCollection, LinearAlgebra, CairoMakie
@@ -163,7 +163,7 @@ relerr(reconstruct(op_weighted))
 #   The voxel-driven projector samples sequentially, one projector per ray position, held in a
 #   [`SampleSum`](@ref) with a data and an image buffer; its points must be the same in every cell,
 #   so `JitteredPoints`, `RandomPoints` and `GaussianPoints` are refused there (see
-#   [Sampling the Detector Cells](@ref)).
+#   [Sampling the Beam](@ref)).
 # * Detector sampling works on every device (`storage=CuArray` etc.), and the random positions are
 #   the same on all of them, in the forward and the back projection, and for `subset(op, views)`.
 # * Masks work as on plain geometries: a masked data element skips all its rays.

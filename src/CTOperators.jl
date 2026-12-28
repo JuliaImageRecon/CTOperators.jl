@@ -13,7 +13,7 @@ export AbstractCTOperator
 export GridGeometry
 export AbstractProjectionGeometry, AbstractDetectorGeometry, RaySegment, RayLine
 export RayList, ConeBeam, ArcConeBeam, ParallelBeam
-export AbstractPoints, RegularPoints, JitteredPoints, RandomPoints, GaussianPoints, Points
+export AbstractPoints, RegularPoints, JitteredPoints, RandomPoints, GaussianPoints, Points, DiskPoints
 export AbstractWeights, UniformWeights, GaussianWeights
 export circular_cone_beam, helical_cone_beam, parallel_beam
 export fov, fov_center
@@ -21,7 +21,7 @@ export datasize, nrays, ray, raytype, nviews, detectorsize, subset, projection_g
 export AbstractProjector, AdjointCTOperator, SiddonProjector, JosephProjector, DistanceDrivenProjector, VoxelDrivenProjector, LaunchConfig
 export AbstractVoxelScale, LineIntegralScale, UnitScale
 export image_geometry, imagesize, rowsums, colsums, subset_blocks
-export AbstractSampling, DetectorSampling, sampled, stacked, SampleSum, SampleStack
+export AbstractSampling, FocalSpot, DetectorSampling, sampled, stacked, SampleSum, SampleStack
 
 # not exported, but part of the interface: for projectors, geometries and strategies of other packages
 @compat public forward!, backward!, similar_projector, storage_array, device_geometry

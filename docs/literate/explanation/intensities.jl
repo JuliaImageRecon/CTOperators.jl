@@ -49,7 +49,7 @@
 #
 # A data element does not belong to one ray. Its cell has an area: the photons that reach one cell
 # come along many rays, each with its own line integral ``p_k``. [`sampled`](@ref) averages the line
-# integrals of such rays with normalized weights ``w_k`` ([Sampling the Detector Cells](@ref)),
+# integrals of such rays with normalized weights ``w_k`` ([Sampling the Beam](@ref)),
 #
 # ```math
 # \bar p = \sum_k w_k p_k,

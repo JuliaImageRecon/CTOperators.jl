@@ -18,7 +18,8 @@ Private = false
 
 ## Sampled operators
 
-A projector averaged over the samples of the detector cells, or its samples side by side.
+A projector averaged over the samples of a focal spot and of the detector cells, or its samples side by
+side.
 
 ```@autodocs
 Modules = [CTOperators]
