@@ -73,10 +73,11 @@ tune_back(project, op::DistanceDrivenProjector, forward, x, y, maxbuffer) = forw
 function tune_back(project, op, forward, x, y, maxbuffer)
   g = projection_geometry(op)
   isnothing(column_reach(g, op.grid)) && return forward
-  view = prod(detectorsize(g)) * sizeof(eltype(op))
+  # the buffer of the blocks, or the default number of views without blocks
+  tables = column_tables(LaunchConfig(; backprojection=:voxels), "tune", g, op.grid)
+  view = prod(tables.dims[1:2]) * sizeof(eltype(op))
   view <= maxbuffer || return forward
-  # the buffer of the blocks, or 16 views without blocks
-  buffersize = isnothing(forward.buffersize) ? min(16view, maxbuffer) : max(forward.buffersize, view)
+  buffersize = isnothing(forward.buffersize) ? min(tables.nviews * view, maxbuffer) : max(forward.buffersize, view)
   voxels = LaunchConfig(; forward.forwardprojection, backprojection=:voxels, buffersize)
   # The back projection by rays can take many times as long. A few views show that, without long launches on the whole
   # problem.
