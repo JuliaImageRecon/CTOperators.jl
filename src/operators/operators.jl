@@ -205,13 +205,7 @@ ray coordinates lose precision (see [Choose the Precision](@ref)).
 device_geometry(geometry, ::Type{T}, storage) where {T} = adapt(storage isa UnionAll ? storage{T} : storage, geometry)
 
 include("masks.jl")
-# how the projections run: the options, the order of the rays, and the ways by blocks and by voxels
-include("launch/config.jl")
-include("launch/rayorder.jl")
-include("launch/buffer.jl")
-include("launch/columns.jl")
-include("launch/level.jl")
-include("launch/blocks.jl")
+include("launch/launch.jl")
 # the projectors
 include("siddon/siddon.jl")
 include("joseph/joseph.jl")
@@ -233,5 +227,5 @@ Adapt.adapt_structure(to, op::RayProjector) =
   similar_projector(op, adapt(to, projection_geometry(op)); buffer=nothing)
 
 include("voxeldriven/voxeldriven.jl")
-include("launch/tune.jl")
+include("tune.jl")
 include("sampled.jl")
