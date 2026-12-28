@@ -21,8 +21,8 @@ Keywords:
 * `eltype` is the element type of the computation and of the stored geometry.
 * `storage` is the array type that selects the device (`Array`, `CuArray`, `ROCArray`, …). Image
   and projection data passed to the operator must live on that device.
-* `launch` is a [`LaunchConfig`](@ref) to tune the kernel launches for a device, `nothing` for the
-  defaults of the device.
+* `launch` is a [`LaunchConfig`](@ref) to tune the kernel launches for a device, `:tune` to measure which one is
+  fastest (see [`CTOperators.tune`](@ref)), `nothing` for the defaults of the device.
 * `raymask` is `nothing` or an array with one entry per data element (detector cell and view), of the data size
   (`raymask[u, v, view]`) or a vector, on any device: the cells that are used (`true`). It is stored
   as `Bool` on the device of the operator. Masked data elements give 0 in the forward projection and
@@ -50,7 +50,9 @@ z = adjoint(op) * y        # back projection
 * R. Liu, L. Fu, B. De Man, H. Yu, "GPU-based branchless distance-driven projection and
   backprojection", IEEE Transactions on Computational Imaging 3(4), 617–632, 2017.
 """
-struct DistanceDrivenProjector{T,G<:AbstractDetectorGeometry{T},B<:KA.Backend,I<:GridGeometry,L<:Union{Nothing,LaunchConfig},M<:ProjectorMasks,V<:VoxelGrid{T}} <: AbstractProjector{T,G}
+struct DistanceDrivenProjector{T,G<:AbstractDetectorGeometry{T},B<:KA.Backend,I<:GridGeometry,
+                               L<:Union{Nothing,LaunchConfig},M<:ProjectorMasks,V<:VoxelGrid{T},
+                               D<:Union{Nothing,ImageBlocks},A<:Union{Nothing,AbstractVector{T}}} <: AbstractProjector{T,G}
   image::I
   grid::V
   geometry::G
@@ -58,12 +60,15 @@ struct DistanceDrivenProjector{T,G<:AbstractDetectorGeometry{T},B<:KA.Backend,I<
   launch::L
   masks::M
   tile::NTuple{3,Int}   # see launch_tile
+  blocks::D             # of the forward projection by blocks, `nothing` if it goes over whole rays
+  buffer::A             # for the blocks, `nothing` without them; shared with its subsets
 end
 
 function DistanceDrivenProjector(image::GridGeometry, geometry::AbstractDetectorGeometry; imagemask=nothing,
-                                 eltype::Type{T}=Float32, storage=Array, launch::Union{Nothing,LaunchConfig}=nothing,
+                                 eltype::Type{T}=Float32, storage=Array, launch::Union{Nothing,LaunchConfig,Symbol}=nothing,
                                  raymask=nothing) where {T<:AbstractFloat}
-  distance_driven_projector(image, device_geometry(geometry, T, storage), launch, imagemask, raymask)
+  config = tuned_launch(DistanceDrivenProjector, launch, image, geometry; eltype=T, storage, imagemask, raymask)
+  distance_driven_projector(image, device_geometry(geometry, T, storage), config, imagemask, raymask)
 end
 
 DistanceDrivenProjector(image::GridGeometry, geometry::CellSampled; kwargs...) =
@@ -78,25 +83,30 @@ DistanceDrivenProjector(image::GridGeometry, geometry; kwargs...) =
 
 # from a geometry already in the operator's element type and on its device
 function distance_driven_projector(image::GridGeometry, geometry::AbstractDetectorGeometry{T}, launch, imagemask,
-                                   raymask) where {T}
+                                   raymask; buffer=nothing) where {T}
   check_ray_layout(launch, "DistanceDrivenProjector")
   check_backprojection(launch, "DistanceDrivenProjector", :rays)
   backend = KA.get_backend(storage_array(geometry))
   grid = VoxelGrid{T}(image, imagemask)
-  DistanceDrivenProjector(image, grid, geometry, backend, launch, ProjectorMasks(image, geometry, imagemask, raymask),
-                          default_tile(geometry, grid))
+  masks = ProjectorMasks(image, geometry, imagemask, raymask)
+  blocks = image_blocks(launch, geometry, grid, masks.rays, view_axes, crosses_slices)
+  buffer = work_buffer(buffer, T, backend, blocks, nothing)
+  DistanceDrivenProjector(image, grid, geometry, backend, launch, masks, default_tile(geometry, grid), blocks, buffer)
 end
 
 projection_geometry(op::DistanceDrivenProjector) = op.geometry
 image_geometry(op::DistanceDrivenProjector) = op.image
-similar_projector(op::DistanceDrivenProjector, geometry::AbstractDetectorGeometry; raymask=ray_mask(op)) =
-  distance_driven_projector(op.image, geometry, op.launch, image_mask(op), raymask)
+similar_projector(op::DistanceDrivenProjector, geometry::AbstractDetectorGeometry; raymask=ray_mask(op),
+                  buffer=op.buffer) =
+  distance_driven_projector(op.image, geometry, op.launch, image_mask(op), raymask; buffer)
 projector_masks(op::DistanceDrivenProjector) = op.masks
 launch_tile(op::DistanceDrivenProjector) = op.tile
 handles_raymask(::DistanceDrivenProjector) = true
 KA.get_backend(op::DistanceDrivenProjector) = op.backend
 
-forward!(y, op::DistanceDrivenProjector, x) = launch_rays!(distance_driven_forward_kernel!, op, y, vec(x))
+forward!(y, op::DistanceDrivenProjector, x) =
+  uses_blocks(op.blocks, y, eltype(op)) ? project_blocks!(distance_driven_ray, y, op, x, op.blocks) :
+  launch_rays!(distance_driven_forward_kernel!, op, y, vec(x))
 
 function backward!(x, op::DistanceDrivenProjector, y)
   fill!(x, zero(eltype(x)))

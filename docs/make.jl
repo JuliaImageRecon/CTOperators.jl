@@ -53,6 +53,7 @@ makedocs(;
       "Devices" => [
         "Run on a GPU" => "generated/howto/gpu.md",
         "Choose the Precision" => "generated/howto/precision.md",
+        "Tune a Projector for Your Device" => "generated/howto/tune.md",
       ],
       "Custom Components" => [
         "Write a Projector" => "generated/howto/write_projector.md",
@@ -76,6 +77,8 @@ makedocs(;
       ],
       "Operators" => [
         "Masks" => "generated/explanation/masks.md",
+        "How a Projection Runs" => "generated/explanation/running.md",
+        "Forward Projection by Blocks" => "generated/explanation/blocks.md",
         "Back Projection by Voxels" => "generated/explanation/columns.md",
         "Workgroups, Ray Order and Runs of Voxels" => "generated/explanation/launch.md",
       ],

@@ -1,4 +1,4 @@
-# Launch configurations (src/operators/launch.jl): the layout (the order in which threads take the rays,
+# Launch configurations (src/operators/launch/config.jl and rayorder.jl): the layout (the order in which threads take the rays,
 # or the voxels per thread) and the workgroup size change how the kernels run, not their results
 # (beyond rounding).
 

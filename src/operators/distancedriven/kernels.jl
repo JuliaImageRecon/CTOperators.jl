@@ -59,6 +59,15 @@ end
   pick(p, kb) - pa * b1, b1, pick(p, kc) - pa * c1, c1
 end
 
+# The principal axes of data element i for the forward projection by blocks (`image_blocks`): that of its view
+@inline function view_axes(grid::VoxelGrid{T}, geometry, i) where {T}
+  nu, nv = detectorsize(geometry)
+  _, _, k = pixel_index(i, nu, nv)
+  _, d = voxel_ray(grid, geometry, T(nu + 1) / 2, T(nv + 1) / 2, k)
+  along_x = principal_axis(d) == 1
+  along_x, !along_x
+end
+
 # The ray i of a detector geometry through the grid; returns the accumulated value of the action.
 @inline function distance_driven_ray(action, grid::VoxelGrid{T,I}, geometry, i) where {T,I}
   nu, nv = detectorsize(geometry)
@@ -68,6 +77,7 @@ end
   # the principal axis of the view, from its central ray
   _, d0 = voxel_ray(grid, geometry, T(nu + 1) / 2, T(nv + 1) / 2, k)
   ka = principal_axis(d0)
+  takes_axis(image_layers(action), ka) || return zero(T)
   kb = ifelse(ka == 1, 2, 1)
   kc = ifelse(ka == 3, 2, 3)
   # the central ray of the cell and its four edge rays
@@ -147,8 +157,7 @@ end
                                           lines, len, amin, amax, smin, smax) where {I,T}
   # all integer arithmetic in I: a literal 1 would promote it to Int64
   unit = one(I)
-  nx, ny, nz = dims
-  strides = (unit, nx, nx * ny)
+  strides = memory_strides(image_layers(action), dims)
   na, nb, nc = pick(dims, ka), pick(dims, kb), pick(dims, kc)
   sa, sb, sc = pick(strides, ka), pick(strides, kb), pick(strides, kc)
   pa, da = pick(p, ka), pick(d, ka)
@@ -160,8 +169,10 @@ end
   step = ifelse(da > 0, unit, -unit)
   invd = inv(da)
   slab = abs(invd) / 2        # half the parameter length of a slab
+  origin = unit + block_offset(image_layers(action), sa)
   acc = zero(T)
-  for s in zero(I):abs(last - first)
+  m1, m2 = layer_steps(image_layers(action), first, step, abs(last - first))
+  for s in m1:m2
     n = first + s * step
     t = T(n)
     center = (t - pa) * invd  # the parameter of the center plane of layer n
@@ -176,7 +187,7 @@ end
     if lo < hi && jb0 <= jb1 && jc0 <= jc1 && area > 0
       # the length of the central ray in the slab over the area of the footprint
       w = (hi - lo) * len / area
-      base = unit + (n - unit) * sa
+      base = origin + (n - unit) * sa
       if jb1 - jb0 <= 1 && jc1 - jc0 <= 1
         # at most 2 × 2 voxels (the common case): four independent accesses, as in Joseph's method;
         # a missing second voxel along an axis gets the weight 0

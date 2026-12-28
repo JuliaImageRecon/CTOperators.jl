@@ -31,12 +31,15 @@
   muladd(w, x - y, acc + y)
 end
 
+# the rays of data element i of the geometry (one, or the subrays of a CellSampled geometry)
+@inline siddon_layers_ray(action, grid, geometry, i) = trace_element(siddon_layers, action, grid, geometry, i)
+
 # one ray from a to b of type rt
 @inline function siddon_layers(action::Gather, grid::VoxelGrid{T}, a, b, rt) where {T}
   p = to_index(grid, a)
   d = (b - a) ./ grid.deltas
   k = principal_axis(d)
-  iszero(pick(d, k)) && return zero(T)            # a point, not a ray
+  (iszero(pick(d, k)) || !takes_axis(image_layers(action), k)) && return zero(T)   # (0: a point, not a ray)
   amin, amax = clip(p, d, grid.lo, grid.hi, rt)   # the bounding box of the image mask
   amin < amax || return zero(T)
   # lengths in units of the length of the ray in a whole layer
@@ -46,8 +49,7 @@ end
 @inline function traverse_layers(action, dims::NTuple{3,I}, p::SVector{3,T}, d::SVector{3,T}, k, amin, amax) where {I,T}
   # all integer arithmetic in I: a literal 1 would promote it to Int64
   unit = one(I)
-  nx, ny, nz = dims
-  strides = (unit, nx, nx * ny)
+  strides = memory_strides(image_layers(action), dims)
   kb, kc = ifelse(k == 1, 2, 1), ifelse(k == 3, 2, 3)
   na, nb, nc = pick(dims, k), pick(dims, kb), pick(dims, kc)
   sa, sb, sc = pick(strides, k), pick(strides, kb), pick(strides, kc)
@@ -57,24 +59,31 @@ end
   first = voxel_index(muladd(amin, da, pa), na)
   n = abs(voxel_index(muladd(amax, da, pa), na) - first)      # the last layer
   step = ifelse(da > 0, unit, -unit)
+  m1, m2 = layer_steps(image_layers(action), first, step, n)  # all of 0:n, or those in a block of layers
+  m1 <= m2 || return zero(T)
   start = (T(first) - T(0.5) * T(step) - pa) / da             # alpha at tau = 0
   t0, t1 = (amin - start) * abs(da), (amax - start) * abs(da)
   along_b, base_b = layer_axis(start, pb, db, abs(da), nb, sb)
   along_c, base_c = layer_axis(start, pc, dc, abs(da), nc, sc)
   # of the voxel (0, 0) of the layer, counted from the planes at the entry
-  offset = unit + (first - unit) * sa + (base_b - unit) * sb + (base_c - unit) * sc
+  offset = unit + (first - unit) * sa + (base_b - unit) * sb + (base_c - unit) * sc +
+           block_offset(image_layers(action), sa)
   sa *= step
 
-  acc = visit_layer(action, zero(T), offset, along_b, along_c, t0, n == 0 ? t1 : one(T))
-  n == 0 && return acc
-  m = unit
+  acc = zero(T)
+  if m1 == 0
+    acc = visit_layer(action, acc, offset, along_b, along_c, t0, n == 0 ? t1 : one(T))
+    n == 0 && return acc
+  end
+  m = larger(m1, unit)
+  inner = smaller(n, m2 + unit)                # the layers m:inner-1 are crossed from face to face
   # The index along c and the plane at which it changes next. It changes in the layers of the general step.
-  c = limit(floor_index(I, along_c.x0 + along_c.slope), along_c.first, along_c.last)
+  c = limit(floor_index(I, muladd(T(m), along_c.slope, along_c.x0)), along_c.first, along_c.last)
   cstep = ifelse(along_c.slope > 0, unit, -unit)
   plane = T(ifelse(along_c.slope > 0, c + unit, c))
-  while m < n
-    crossing = iszero(along_c.slope) ? T(n) : (plane - along_c.x0) * along_c.inverse
-    stop = crossing < T(n) ? floor_index(I, larger(crossing, T(m))) : n
+  while m < inner
+    crossing = iszero(along_c.slope) ? T(inner) : (plane - along_c.x0) * along_c.inverse
+    stop = crossing < T(inner) ? floor_index(I, larger(crossing, T(m))) : inner
     lin = offset + m * sa + c * sc
     while m + I(4) <= stop         # unrolled, faster on GPUs
       Base.Cartesian.@nexprs 4 _ -> begin
@@ -88,14 +97,14 @@ end
       m += unit
       lin += sa
     end
-    if m < n
+    if m < inner
       acc = visit_layer(action, acc, offset + m * sa, along_b, along_c, T(m), T(m + unit))
       m += unit
       c = limit(c + cstep, along_c.first, along_c.last)
       plane += T(cstep)
     end
   end
-  visit_layer(action, acc, offset + n * sa, along_b, along_c, T(n), t1)
+  m2 == n ? visit_layer(action, acc, offset + n * sa, along_b, along_c, T(n), t1) : acc
 end
 
 # One of the axes b and c: the position of the ray is x0 + tau * slope, `upper` is that of the higher end of

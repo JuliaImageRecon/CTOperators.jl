@@ -85,6 +85,5 @@ nothing #hide
 # copies. The same blocks serve other ordered-subset methods, for example OS-EM for emission data,
 # which divides by the column sums of the block as well.
 #
-# If the back projection goes by voxels (see [Back Projection by Voxels](@ref)), every block holds its
-# own buffer with the data of up to 16 views. With many subsets and a large detector, make it smaller
-# with `launch=LaunchConfig(; viewbatch=4)` when you create `op`; the blocks keep this setting.
+# If `op` holds a buffer (see [How a Projection Runs](@ref)), all blocks share it. Many subsets need no more
+# memory than one projector, but `op` and its blocks must not be applied by several tasks at the same time.

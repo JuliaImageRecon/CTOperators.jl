@@ -41,7 +41,7 @@ CTOperators.handles_raymask
 
 ```@autodocs
 Modules = [CTOperators]
-Pages = ["operators/launch.jl"]
+Pages = ["operators/launch/config.jl"]
 Private = false
 ```
 

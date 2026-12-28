@@ -1,4 +1,4 @@
-# The back projection by voxels for Siddon's method (see operators/columns.jl).
+# The back projection by voxels for Siddon's method (see operators/launch/columns.jl).
 #
 # The rays of a detector column pass the voxels (i, j, .) above each other on the same interval [a0, a1] of
 # alpha. On it, the ray of a row rises or falls by |dz| (a1 - a0) around its height in the middle. Siddon's
