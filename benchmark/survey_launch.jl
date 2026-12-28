@@ -65,7 +65,7 @@ function row(P, name, scan, n, geometry)
     t = forward(project(; forwardprojection=:blocks, backprojection=:rays, buffersize))
     cell(t, !isnothing(default.blocks) && default.blocks.nlayers == layers)
   end
-  voxels = P !== DistanceDrivenProjector && geometry isa ConeBeam
+  voxels = P !== DistanceDrivenProjector            # all these scans allow it, see CTOperators.column_reach
   rays = project(; forwardprojection=:rays, backprojection=:rays)
   byrays = cell(back(rays), !voxels || isnothing(default.tables))
   byvoxels = "-"

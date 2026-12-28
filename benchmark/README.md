@@ -139,7 +139,8 @@ Observations:
 ### RadonKA on the same rays
 
 [RadonKA.jl](https://github.com/roflmaostc/RadonKA.jl) 0.7.1 and CTOperators with the default launch
-configuration, both with KernelAbstractions 0.10, Float32, minimum time. GPU: CTOperators 0.6.0, 2026-12-28; CPU: branch
+configuration, both with KernelAbstractions 0.10, Float32, minimum time. GPU: CTOperators 0.6.0 (parallel beams with the
+back projection for level rays, `launch/level.jl`), 2026-12-28; CPU: branch
 `nh/perf` (0.5.0), 2026-12-27. Siddon and RadonKA compute
 the same operator and have the same phantom errors. Forward / back.
 
@@ -150,8 +151,8 @@ AMD Radeon RX 7900 XT, AMDGPU.jl 2.13 (also the desktop GPU in use: approximate)
 | cone128 | 1.5 / 4.9 ms | 1.6 / 3.8 ms | 1.5 / 3.8 ms |
 | cone256 | 28 / 67 ms | 26 / 49 ms | 22 / 49 ms |
 | helix256 | 21 / 45 ms | 21 / 35 ms | – |
-| parallel128 | 1.0 / 9.0 ms | 1.5 / 27 ms | 1.4 / 1.5 ms |
-| parallel256 | 15 / 165 ms | 22 / 480 ms | 7.4 / 7.5 ms |
+| parallel128 | 1.0 / 1.3 ms | 1.5 / 1.3 ms | 1.4 / 1.5 ms |
+| parallel256 | 15 / 16 ms | 22 / 17 ms | 7.4 / 7.5 ms |
 
 AMD Ryzen 9 9900X, 24 threads:
 
@@ -162,9 +163,10 @@ AMD Ryzen 9 9900X, 24 threads:
 
 - Cone beams on the GPU: RadonKA's forward projection takes as long as Siddon's for 128³ and is 1.3× faster for
   256³, its back projection is 1.3 to 1.4× faster. Joseph's back projection takes about as long as RadonKA's.
-- Parallel beams: RadonKA is faster, except for the forward projection of parallel128 on the GPU, and 22× in
-  the back projection of parallel256 on the GPU. Its rays
-  stay in one slice, and it handles the slices together; CTOperators traces every ray on its own.
+- Parallel beams on the GPU: about equal for 128³, for 256³ RadonKA is twice as fast as Siddon's method in both
+  directions. It handles the slices together; CTOperators does so in the back projection only.
+- Parallel beams on the CPU: RadonKA is faster, 10× in the forward projection. CTOperators traces every ray on its
+  own there.
 - Cone beam on the CPU: the forward projections take about the same time, RadonKA's back projection is 2.1×
   faster than Siddon's.
 
